@@ -21,3 +21,6 @@ venv/
 ~$*
 ~WRL*.tmp
 .github/modernize/
+
+# Synthetic governance datasets (large, not versioned)
+datasets/
