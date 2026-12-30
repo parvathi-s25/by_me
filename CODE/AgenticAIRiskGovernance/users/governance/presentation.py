@@ -1,9 +1,13 @@
 """View data for the pages and the PDF. Nothing here changes a stored number."""
 import json
 import re
+from datetime import date
 from pathlib import Path
 
+from . import rules as rule_data
+from . import uploads
 from .rules import ALL_SLIDERS, canonical_rule_code, rule_catalogue
+from .sliders import CHECKLIST_MISSING, DOC_FIELDS, SEC_FIELDS
 
 METRICS_FILE = Path(__file__).resolve().parents[2] / 'ml' / 'artifacts' / 'metrics.json'
 
@@ -28,7 +32,14 @@ OTHER_FIELDS = {
     'annex_iii_area': 'Annex III area', 'annex_i_route': 'Annex I product route',
     'prohibited_practice_art5': 'Prohibited practice (Art. 5)',
     'interacts_with_people_art50': 'Interaction with people (Art. 50)',
+    'domain': 'Domain', 'impact_area': 'Impact area',
+    'fria_art27_status': 'Fundamental rights impact assessment (Art. 27)',
+    **uploads.CHECKLIST_LABELS,
 }
+PROFILE_BASIS = {'inferred': ('Inferred', 'inferred'), 'assumed': ('Assumed', 'estimated'),
+                 'not_provided': ('Not provided', 'na'), 'provided': ('Provided', 'checklist')}
+CHECKLIST_WARNING = ('This result used inferred or estimated values. The conformity gap may be understated because '
+                     'documentation, security and impact-assessment answers were not provided.')
 STATUS = {
     'Critical violation risk': ('Critical gaps', 'red', 'Close the gaps below before relying on this system.'),
     'Enhanced review required': ('Enhanced review required', 'amber', 'An expert should review the points below.'),
@@ -98,8 +109,101 @@ def basis_view(basis):
     if basis == 'checklist':
         return {'label': 'From checklist', 'kind': 'checklist'}
     if basis in ('profile_and_measured', 'measured_and_checklist'):
-        return {'label': 'Measured + checklist', 'kind': 'measured'}
+        return {'label': 'Measured + profile', 'kind': 'measured'}
     return {'label': 'Measured', 'kind': 'measured'}
+
+
+def _profile_value(name, value):
+    if name == 'domain':
+        return DOMAIN_LABELS.get(value, value)
+    if name == 'fria_art27_status':
+        return uploads.FRIA.get(value, value)
+    return value.capitalize() if value in ('yes', 'no', 'none') else value
+
+
+def profile_view(profile):
+    """One line per question; the two checklists are shown as one line each."""
+    rows = []
+    for name, item in (profile or {}).items():
+        if name in DOC_FIELDS + SEC_FIELDS:
+            continue
+        label, kind = PROFILE_BASIS[item['basis']]
+        rows.append({'label': field_label(name), 'value': _profile_value(name, item['value']), 'basis': label,
+                     'kind': kind, 'evidence': item['evidence']})
+    for title, fields in (('Documentation checklist', DOC_FIELDS), ('Security checklist', SEC_FIELDS)):
+        answers = [(profile or {}).get(name, {}).get('value') for name in fields]
+        known = sum(answer in ('yes', 'no') for answer in answers)
+        if rows:
+            label, kind = PROFILE_BASIS['provided' if known == len(fields) else 'not_provided']
+            rows.append({'label': title, 'value': '%d of %d in place' % (answers.count('yes'), len(fields)) if known
+                         else '', 'basis': label, 'kind': kind,
+                         'evidence': '%d of %d questions answered' % (known, len(fields))})
+    return rows
+
+
+def class_uncertain(a):
+    """A class below High-risk can be wrong when nothing in the log pointed to Annex III or Annex I."""
+    return a.eu_ai_act_class not in ('High-risk', 'Prohibited') and any(
+        (a.profile_values or {}).get(name, {}).get('basis') == 'assumed' for name in ('annex_iii_area', 'annex_i_route'))
+
+
+def _estimate_warning(a):
+    """Text of the amber card, or None when every input was measured or provided."""
+    if CHECKLIST_MISSING in [(a.slider_basis or {}).get(name) for name in (
+            'documentation_completeness', 'robustness_security', 'impact_assessment_coverage')]:
+        return CHECKLIST_WARNING
+    guessed = any(item['basis'] in ('inferred', 'assumed') for item in (a.profile_values or {}).values())
+    return 'This result used inferred or estimated values.' if guessed or a.needs_input else None
+
+
+def _readable(reason):
+    reason = re.sub(r' or not one of: .*', '.', reason)
+    reason = reason.replace('fria_art27_status', 'The impact assessment status').replace('impact_area', 'The impact area')
+    for name in DOC_FIELDS + SEC_FIELDS:
+        reason = reason.replace(name, field_label(name).lower())
+    return reason
+
+
+def refine_form(assessment):
+    """Questions of the optional 'Improve this result' form, or None if the report cannot be refined."""
+    if not uploads.can_refine(assessment):
+        return None
+    groups = []
+    for title, names in uploads.REFINE_GROUPS:
+        fields = []
+        for name in names:
+            item = assessment.profile_values.get(name) or {'value': '', 'basis': 'not_provided'}
+            current = _profile_value(name, item['value'])
+            fields.append({'name': name, 'label': field_label(name), 'options': uploads.REFINE_OPTIONS[name],
+                           'keep': 'Keep: %s (%s)' % (current, PROFILE_BASIS[item['basis']][0].lower()) if current
+                           else 'Not answered'})
+        groups.append({'title': title, 'fields': fields})
+    return {'groups': groups, 'actions': uploads.bias_actions(assessment)}
+
+
+def rules_page_context():
+    """Everything on the compliance rules page; all texts come from rules.py."""
+    rules = rule_catalogue()
+    heaviest = max(rule['weight'] for rule in rules)
+    for rule in rules:
+        rule['weight_percent'] = round(100 * rule['weight'] / heaviest)
+        # Two rules share Art. 10, so they need a second name.
+        shared = sum(other['official_title'] == rule['official_title'] for other in rules) > 1
+        rule['check_name'] = rule['title'] if shared else ''
+        rule['indicator_labels'] = [INDICATORS[name][0] for name in rule['indicator']]
+    today = date.today().isoformat()
+    return {
+        'rules': rules,
+        'articles': sorted({rule['article_number'] for rule in rules}, key=int),
+        'regulation': rule_data.REGULATION,
+        'readiness_note': rule_data.READINESS_NOTE,
+        'timeline': [{**entry, 'applies': entry['iso'] <= today} for entry in rule_data.TIMELINE],
+        'glossary': rule_data.GLOSSARY,
+        'classes': rule_data.EU_CLASSES,
+        'classes_note': rule_data.CLASSES_NOTE,
+        'article_map': [{'label': INDICATORS[name][0], 'name': name,
+                         'rules': [rule for rule in rules if name in rule['indicator']]} for name in ALL_SLIDERS],
+    }
 
 
 def fired_and_passed(stored_rules):
@@ -163,9 +267,14 @@ def report_context(assessment):
         'indicators': indicators,
         'quality': quality,
         'repairs': [{'label': label, 'count': quality.get(key, 0)} for key, label in REPAIRS] if quality else [],
-        'warnings': [{'label': field_label(item.get('field', '')), 'reason': item.get('reason', ''),
+        'warnings': [{'label': field_label(item.get('field', '')), 'reason': _readable(item.get('reason', '')),
                       'value': item.get('value_used')} for item in a.needs_input or []],
         'trace': trace,
+        'estimate_warning': _estimate_warning(a),
+        'profile': profile_view(a.profile_values),
+        'class_uncertain': class_uncertain(a),
+        'refined_from': a.refined_from_id,
+        'refinements': list(a.refinements.order_by('id').values_list('pk', flat=True)),
     }
 
 

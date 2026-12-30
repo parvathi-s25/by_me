@@ -75,6 +75,11 @@ class AgenticRiskAssessment(models.Model):
     eu_legal_basis = models.CharField(max_length=80, null=True, blank=True)
     eu_applies_from = models.CharField(max_length=60, null=True, blank=True)
     batch_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
+    # Upload-only runs: profile answers with their basis, and the register values a refinement starts from
+    profile_values = models.JSONField(null=True, blank=True)
+    register_values = models.JSONField(null=True, blank=True)
+    refined_from = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.SET_NULL, related_name='refinements')
 
     def __str__(self):
         return '%s - %s' % (self.system_name, self.risk_tier)

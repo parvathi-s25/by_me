@@ -3,8 +3,9 @@
     'use strict';
     var MAX_BYTES = 25 * 1024 * 1024, MIN_DECISIONS = 100;
     var byId = function (id) { return document.getElementById(id); };
-    var form = byId('assessment-form'), fileInput = byId('log-file'), sample = byId('sample');
-    var info = byId('file-info'), systemsBox = byId('systems'), empty = byId('systems-empty'), run = byId('run');
+    var form = byId('assessment-form'), fileInput = byId('log-file');
+    var samples = Array.from(document.querySelectorAll('[name=sample]')), useProfile = byId('use-sample-profile');
+    var info = byId('file-info'), systemsBox = byId('systems'), domain = byId('domain'), run = byId('run');
     var maxSystems = Number(form.dataset.maxSystems), latestRead = 0;
 
     function show(text, isError) {
@@ -13,10 +14,33 @@
         info.classList.toggle('error', Boolean(isError));
     }
 
-    function listSystems(systems, message) {
+    function chosenSample() {
+        var checked = samples.find(function (radio) { return radio.checked; });
+        return checked ? checked.value : '';
+    }
+
+    function askDomain(ask) {
+        byId('domain-block').hidden = !ask;
+        domain.disabled = !ask;
+        domain.required = ask;
+    }
+
+    // Only system and action names are sent, never the log itself. If this fails, the server asks after the upload.
+    function checkDomain(systems, thisRead) {
+        fetch(form.dataset.previewUrl, {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json', 'X-CSRFToken': form.elements.csrfmiddlewaretoken.value},
+            body: JSON.stringify({systems: systems.slice(0, 200).map(function (s) {
+                return {name: s.name, actions: Array.from(s.actions).slice(0, 50)};
+            })})
+        }).then(function (response) { return response.json(); }).then(function (answer) {
+            if (thisRead === latestRead) { askDomain(answer.domain_needed === true); }
+        }).catch(function () {});
+    }
+
+    function listSystems(systems) {
         systemsBox.textContent = '';
-        empty.hidden = systems.length > 0;
-        empty.textContent = message || 'Choose a log or a sample first.';
+        byId('systems-block').hidden = !systems.length;
         systems.forEach(function (system, index) {
             var label = document.createElement('label'), box = document.createElement('input');
             var text = document.createElement('span'), name = document.createElement('b'), note = document.createElement('small');
@@ -48,8 +72,10 @@
             if (!parts || /human_override=yes|MODEL_UPDATE/.test(parts[2])) { return; }
             var id = /decision_id=([A-Za-z]+)(\d+)-/.exec(parts[2]);
             var name = parts[1].toLowerCase(), key = id ? id[1].toUpperCase() + '-AI-' + id[2] : name.toUpperCase();
-            var entry = found.get(key) || {id: key, name: name, decisions: 0};
+            var entry = found.get(key) || {id: key, name: name, decisions: 0, actions: new Set()};
+            var action = /\baction=(\S+)/.exec(parts[2]);
             entry.decisions += 1;
+            if (action && entry.actions.size < 50) { entry.actions.add(action[1]); }
             found.set(key, entry);
         });
         return {lines: lines, systems: Array.from(found.values()).sort(function (a, b) { return a.id < b.id ? -1 : 1; })};
@@ -63,8 +89,10 @@
 
     function readFile() {
         var file = fileInput.files[0], thisRead = ++latestRead;
+        askDomain(false);
         if (!file) { show(''); listSystems([]); return; }
-        if (sample) { sample.value = ''; toggleDetails(); }
+        samples.forEach(function (radio) { radio.checked = false; });
+        updateSource();
         var problem = checkFile(file);
         if (problem) { fileInput.value = ''; show(problem, true); listSystems([]); return; }
         show('Reading ' + file.name);
@@ -72,35 +100,34 @@
             if (thisRead !== latestRead) { return; }
             var result = findSystems(text);
             var size = file.size < 1048576 ? Math.ceil(file.size / 1024) + ' KB' : (file.size / 1048576).toFixed(1) + ' MB';
+            listSystems(result.systems);
+            if (!result.systems.length) { show('No decision lines were found in ' + file.name + '.', true); return; }
             show(file.name + ', ' + size + ', ' + result.lines.toLocaleString('en') + ' lines');
-            listSystems(result.systems, 'No decision lines were found in this file.');
+            checkDomain(result.systems, thisRead);
         }).catch(function () { show('The file could not be read.', true); });
     }
 
-    function toggleDetails() {
-        var usesSample = Boolean(sample && sample.value);
-        byId('details').hidden = usesSample;
-        byId('sample-details').hidden = !usesSample;
-        var fromFile = byId('mode-file').checked;
-        byId('panel-file').hidden = !fromFile;
-        byId('panel-checklist').hidden = fromFile;
-        byId('domain').required = !usesSample && !fromFile;
-        byId('profile-file').required = !usesSample && fromFile;
-        fileInput.required = !usesSample;
+    function updateSource() {
+        var sample = chosenSample();
+        fileInput.required = !sample;
+        if (useProfile) {
+            useProfile.disabled = !sample;
+            if (!sample) { useProfile.checked = false; }
+        }
+    }
+
+    function chooseSample() {
+        latestRead += 1;
+        fileInput.value = '';
+        askDomain(false);
+        show('Sample: ' + chosenSample());
+        listSystems(JSON.parse(byId('sample-systems').textContent)[chosenSample()]);
+        updateSource();
     }
 
     fileInput.addEventListener('change', readFile);
     systemsBox.addEventListener('change', updateButton);
-    document.querySelectorAll('[name=details_mode]').forEach(function (radio) { radio.addEventListener('change', toggleDetails); });
-    if (sample) {
-        sample.addEventListener('change', function () {
-            latestRead += 1;
-            fileInput.value = '';
-            show('');
-            listSystems(sample.value ? JSON.parse(byId('sample-systems').textContent)[sample.value] : []);
-            toggleDetails();
-        });
-    }
+    samples.forEach(function (radio) { radio.addEventListener('change', chooseSample); });
 
     var zone = byId('drop-zone');
     ['dragenter', 'dragover'].forEach(function (type) {
@@ -126,7 +153,7 @@
     // After "Back" the browser may restore the page with old field values.
     window.addEventListener('pageshow', function () {
         working(false);
-        toggleDetails();
-        if (sample && sample.value) { sample.dispatchEvent(new Event('change')); } else if (fileInput.files.length) { readFile(); }
+        updateSource();
+        if (chosenSample()) { chooseSample(); } else if (fileInput.files.length) { readFile(); }
     });
 }());

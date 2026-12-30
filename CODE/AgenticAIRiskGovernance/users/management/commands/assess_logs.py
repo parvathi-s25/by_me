@@ -12,9 +12,10 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--log', required=True)
-        parser.add_argument('--profile', required=True, help='CSV in the *_04b_System_Profile.csv format')
+        parser.add_argument('--profile', help='CSV in the *_04b_System_Profile.csv format; inferred from the log if omitted')
         parser.add_argument('--system', required=True, help='system id such as BCU-AI-001, or "all"')
-        parser.add_argument('--domain', required=True, choices=['healthcare', 'finance', 'autonomous'])
+        parser.add_argument('--domain', choices=['healthcare', 'finance', 'autonomous'],
+                            help='inferred from the log if omitted (required with --profile)')
         parser.add_argument('--save', action='store_true', help='store the result as an AgenticRiskAssessment')
         parser.add_argument('--loginid', default='log-agent', help='owner of saved results')
         parser.add_argument('--no-llm', action='store_true', help='never call Groq, use the local summary')
@@ -23,8 +24,10 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         for name in ('log', 'profile'):
-            if not Path(options[name]).is_file():
+            if options[name] and not Path(options[name]).is_file():
                 raise CommandError('File not found: %s' % options[name])
+        if options['profile'] and not options['domain']:
+            raise CommandError('--domain is required with --profile')
         estimate = options['bias_estimate']
         if estimate == 'domain-median':
             estimate = measured_bias_median(options['log'], options['profile'])
@@ -55,6 +58,9 @@ class Command(BaseCommand):
             write('Stopped: %s' % result['stop_reason'])
         else:
             write('System: %s' % result['payload']['system_name'])
+            write('Profile:')
+            for name, item in result['profile_fields'].items():
+                write('  %-28s %s  (%s: %s)' % (name, item['value'] or '-', item['basis'], item['evidence']))
             write('Sliders:')
             for name, value in result['sliders'].items():
                 write('  %-28s %3d  (%s)' % (name, value, result['slider_basis'][name]))

@@ -57,6 +57,39 @@ All sliders are clamped to 0..100 and rounded.
 
 Checklist answers are self-declared and not verified.
 
+### Profile inference (upload-only runs)
+
+Without a profile, `users/governance/infer.py` guesses one from the system name and the action names. No LLM is used. The word lists are
+in the dictionary `KEYWORDS` at the top of that file:
+
+| Field | Words | Otherwise |
+|---|---|---|
+| Domain: finance | loan, credit, lend, mortgage, fraud, aml, payment, card, limit, bank | not provided |
+| Domain: healthcare | patient, triage, clinic, sepsis, xray, radiolog, health, hospital, appointment, diagnos | |
+| Domain: autonomous | lane, drive, vehicle, robot, drone, traffic, signal, warehouse, fleet, navigation | |
+| Impact: Physical safety | lane, vehicle, robot, drone, traffic, emergency | not provided |
+| Impact: Health | patient, sepsis, xray, triage | |
+| Impact: Financial | loan, credit, lend, mortgage, fraud, aml, payment, card, bank | |
+| Impact: Convenience | chatbot, faq, scheduler, information, maintenance | |
+| Annex III 5(b) | loan; credit + limit; credit + scor | none, assumed |
+| Annex III 5(d) | emergency + triage | |
+| Annex III 2 | traffic + signal; road + traffic | |
+| Annex I | vehicle, lane: motor vehicle. xray, radiolog, imaging, diagnos, sepsis: medical device. robot, machine: machinery | none, assumed |
+| Art. 50 | chatbot, assistant, faq, bot, answered, escalated | no, assumed |
+| Art. 5 | never looked for | no, assumed |
+
+- **Domain vote:** a word in the system name gives 2 points, in an action 1 point. The winner needs a lead of 2 points. If a system's own
+  words are unclear, the words of all systems in the same log are counted. If that is unclear too, the user is asked.
+- **Impact area:** the table is checked from top to bottom; the first hit wins.
+- **Matching:** words of up to 4 letters must match a whole word (`bot` is not found in `robot`), longer ones the start of a word. `triage`
+  counts as a medical word only without a financial word next to it.
+- **Never inferred:** documents, security and the impact assessment. Their indicators are 50, which is above every limit of 40, so Art. 11,
+  15 and 27 cannot fire from an estimate. For Art. 15 this also hides the half that could be measured from the log.
+- **Main risk:** names without a known word lead to "none, assumed" and so to a class that is too low. This happens for 2 of the 15 demo
+  systems (see `INFERENCE_CHECK.md`). The report marks such a class as assumed.
+
+A refinement uses the stored register values with the new answers, so it gives the same result as reading the log again.
+
 ## 4. Rules and conformity gap
 
 `gap = 100 / (1 + exp(-(sum of fired weights - 2.0)))`
@@ -141,5 +174,5 @@ but the LLM text itself is not checked, so trust the numeric fields over it.
 ## 10. Web pages
 
 The assessment page runs the same agents as `assess_logs`, always without an LLM. Unmeasured bias uses the neutral value 40. The four
-extra indicators come from the log and the checklist, so there are no sliders. The SHAP bars are relative to the predicted tier: a bar that
+extra indicators come from the log and, if given, the profile, so there are no sliders. The SHAP bars are relative to the predicted tier: a bar that
 supports "minimal" points to lower risk. Colours of the conformity gap use the status limits (45 and 75).

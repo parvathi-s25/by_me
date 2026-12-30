@@ -103,56 +103,203 @@ def evaluate_rules(values):
     z = BIAS_TERM + sum(rule['weight'] for rule in fired)
     return fired, round(100 / (1 + math.exp(-z)), 2)
 
-# Presentation data for the pages and the PDF. It never influences the evaluation above;
-# test_ui checks that each condition_text agrees with the condition that is actually evaluated.
+
+# --- Presentation data for the pages and the PDF ---
+# It never influences the evaluation above; test_ui checks that each condition_text agrees with the condition that is
+# actually evaluated. title = short name of our check, official_title = title of the article in the Act.
+SECTION_2 = 'Chapter III, Section 2 (requirements for high-risk AI systems)'
+
 RULE_DETAILS = {
     'EUAIA-ART9-RISK-MANAGEMENT': {
-        'title': 'Risk management system', 'indicator': ['safety_impact'], 'severity': 'high',
+        'title': 'Risk management system', 'official_title': 'Risk management system',
+        'indicator': ['safety_impact'], 'severity': 'high',
         'condition_text': 'safety_impact >= 70', 'fires_when': 'Safety impact is 70 or higher',
-        'meaning': 'A system that can harm people needs a documented process that finds, reduces and keeps '
-                   'reviewing its risks.'},
+        'meaning': 'A system that can cause serious harm needs a documented risk process.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'A high-risk system needs a documented risk process that runs through its whole life: find the '
+                    'foreseeable risks, evaluate them, take measures and test that they work.',
+        'measured': 'Impact area plus incident rate from the logs. Fires at 70 or more because high potential harm '
+                    'makes a demonstrable risk process essential.',
+        'limitation': 'Measures potential harm; it cannot prove that a risk process exists.'},
     'EUAIA-ART14-HUMAN-OVERSIGHT': {
-        'title': 'Human oversight', 'indicator': ['autonomy_level', 'human_oversight'], 'severity': 'high',
+        'title': 'Human oversight', 'official_title': 'Human oversight',
+        'indicator': ['autonomy_level', 'human_oversight'], 'severity': 'high',
         'condition_text': 'autonomy_level >= 70 and human_oversight < 50',
         'fires_when': 'Autonomy is 70 or higher while human oversight is below 50',
-        'meaning': 'People must be able to follow, question and stop a system that mostly acts on its own.'},
+        'meaning': 'The system mostly acts on its own while people rarely review or correct it.',
+        'where': SECTION_2, 'who': 'Providers (design), deployers (use)',
+        'requires': 'The system must be designed so that people can effectively watch over it while it is used, '
+                    'understand its output, and intervene or stop it.',
+        'measured': 'Autonomy is the share of automatic decisions; human oversight combines the review rate and the '
+                    'override rate. Fires when autonomy is 70 or more and oversight is below 50.',
+        'limitation': 'A high review rate does not prove oversight is effective (people may simply approve what the '
+                      'system suggests).'},
     'EUAIA-ART10-BIAS': {
-        'title': 'Bias in data and outcomes', 'indicator': ['bias_exposure'], 'severity': 'medium',
+        'title': 'Bias in data and outcomes', 'official_title': 'Data and data governance',
+        'indicator': ['bias_exposure'], 'severity': 'medium',
         'condition_text': 'bias_exposure >= 60', 'fires_when': 'Bias exposure is 60 or higher',
-        'meaning': 'Groups of people receive clearly different outcomes. The cause should be found and corrected.'},
+        'meaning': 'Groups of people receive clearly different outcomes.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'Data used to build and test the system must be suitable and examined for possible biases, and '
+                    'biases that could harm people must be addressed.',
+        'measured': 'Difference in favourable-outcome rate between groups in the logs. Fires at 60 or more.',
+        'limitation': 'Art. 10 is about the development data; this is a proxy measured on live decisions, and needs a '
+                      'group field in the logs.'},
     'EUAIA-ART13-TRANSPARENCY': {
-        'title': 'Transparency', 'indicator': ['transparency_level'], 'severity': 'medium',
+        'title': 'Transparency', 'official_title': 'Transparency and provision of information to deployers',
+        'indicator': ['transparency_level'], 'severity': 'medium',
         'condition_text': 'transparency_level < 45', 'fires_when': 'Transparency is below 45',
-        'meaning': 'Too few decisions come with an explanation, so users cannot interpret the output properly.'},
+        'meaning': 'Too few decisions come with an explanation.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'The system must be transparent enough for deployers to interpret its output and use it properly, '
+                    'with clear instructions for use.',
+        'measured': 'Share of decisions that come with an explanation. Fires below 45.',
+        'limitation': 'Art. 13 concerns information to deployers; the explanation rate is a proxy. A separate right to '
+                      'an explanation for affected people is in Art. 86.'},
     'EUAIA-ART10-DATA-GOVERNANCE': {
-        'title': 'Data governance', 'indicator': ['data_sensitivity'], 'severity': 'lower',
+        'title': 'Handling of sensitive data', 'official_title': 'Data and data governance',
+        'indicator': ['data_sensitivity'], 'severity': 'lower',
         'condition_text': 'data_sensitivity >= 70', 'fires_when': 'Data sensitivity is 70 or higher',
-        'meaning': 'The system mostly handles sensitive data, so data quality and handling need stronger controls.'},
+        'meaning': 'The system mostly works with sensitive data, which needs careful handling.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'Data practices must be managed: where data comes from, how it is prepared and how sensitive data '
+                    'is handled.',
+        'measured': 'Average sensitivity level of data in the decisions. Fires at 70 or more.',
+        'limitation': 'Shows how sensitive the data is, not how well it is governed.'},
     'EUAIA-ART72-MONITORING': {
-        'title': 'Post-market monitoring', 'indicator': ['temporal_adaptivity'], 'severity': 'lower',
+        'title': 'Post-market monitoring',
+        'official_title': 'Post-market monitoring by providers and post-market monitoring plan for high-risk AI '
+                          'systems',
+        'indicator': ['temporal_adaptivity'], 'severity': 'lower',
         'condition_text': 'temporal_adaptivity >= 65', 'fires_when': 'Temporal adaptivity is 65 or higher',
-        'meaning': 'The model changes often or its confidence drifts, so it has to be watched after release.'},
+        'meaning': 'The model changes often or its confidence drifts, so it must be watched closely.',
+        'where': 'Chapter IX, Section 1', 'who': 'Providers',
+        'requires': 'After the system is on the market, the provider must actively collect and analyse data on its '
+                    'performance during its life and follow a monitoring plan.',
+        'measured': 'How often the model is updated and how much its confidence drifts. Fires at 65 or more because '
+                    'fast-changing systems need stronger monitoring.',
+        'limitation': 'Measures change and drift; it cannot show that a monitoring plan exists.'},
     'EUAIA-ART11-DOCUMENTATION': {
-        'title': 'Technical documentation', 'indicator': ['documentation_completeness'], 'severity': 'lower',
+        'title': 'Technical documentation', 'official_title': 'Technical documentation',
+        'indicator': ['documentation_completeness'], 'severity': 'lower',
         'condition_text': 'documentation_completeness <= 40', 'fires_when': 'Documentation completeness is 40 or lower',
-        'meaning': 'Most of the documents needed to show conformity are missing.'},
+        'meaning': 'Most of the expected documents are missing.',
+        'where': SECTION_2 + '; content set out in Annex IV', 'who': 'Providers',
+        'requires': 'Technical documentation showing compliance must be prepared before the system is placed on the '
+                    'market and kept up to date.',
+        'measured': 'Share of six documentation items present. Fires at 40 or less.',
+        'limitation': 'Counts items present; it does not judge their quality. Article 11 was amended by Regulation (EU) '
+                      '2026/1744.'},
     'EUAIA-ART12-RECORD-KEEPING': {
-        'title': 'Record-keeping', 'indicator': ['logging_traceability'], 'severity': 'lower',
+        'title': 'Record-keeping', 'official_title': 'Record-keeping',
+        'indicator': ['logging_traceability'], 'severity': 'lower',
         'condition_text': 'logging_traceability <= 40', 'fires_when': 'Logging and traceability is 40 or lower',
-        'meaning': 'Log entries are too incomplete to reconstruct what the system did.'},
+        'meaning': 'Log entries are too incomplete to reconstruct what the system did.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'The system must be able to record events automatically over its lifetime so that its operation can '
+                    'be traced.',
+        'measured': 'Share of log entries with all required fields. Fires at 40 or less.',
+        'limitation': "Art. 12 is about the system's logging capability; entry completeness is a proxy."},
     'EUAIA-ART15-ROBUSTNESS': {
-        'title': 'Accuracy, robustness and cybersecurity', 'indicator': ['robustness_security'], 'severity': 'medium',
+        'title': 'Accuracy, robustness and cybersecurity',
+        'official_title': 'Accuracy, robustness and cybersecurity',
+        'indicator': ['robustness_security'], 'severity': 'medium',
         'condition_text': 'robustness_security <= 40', 'fires_when': 'Robustness and security is 40 or lower',
-        'meaning': 'Incidents, unstable confidence or missing security controls make the system unreliable.'},
+        'meaning': 'Incidents, unstable confidence or missing security measures weaken the system.',
+        'where': SECTION_2, 'who': 'Providers',
+        'requires': 'The system must perform consistently at an appropriate level of accuracy and be resilient to '
+                    'errors, faults and attempts to manipulate it.',
+        'measured': 'Half from log stability (incident rate and confidence stability), half from the security '
+                    'checklist. Fires at 40 or less.',
+        'limitation': 'Not a real accuracy test or penetration test.'},
     'EUAIA-ART27-FRIA': {
-        'title': 'Fundamental rights impact assessment', 'indicator': ['impact_assessment_coverage'],
-        'severity': 'lower', 'condition_text': 'impact_assessment_coverage <= 40',
-        'fires_when': 'Impact assessment coverage is 40 or lower',
-        'meaning': 'The effect on people\'s fundamental rights has not been assessed yet.'},
+        'title': 'Fundamental rights impact assessment',
+        'official_title': 'Fundamental rights impact assessment for high-risk AI systems',
+        'indicator': ['impact_assessment_coverage'], 'severity': 'lower',
+        'condition_text': 'impact_assessment_coverage <= 40', 'fires_when': 'Impact assessment coverage is 40 or lower',
+        'meaning': "The effect on people's fundamental rights has not been assessed yet.",
+        'where': 'Chapter III, Section 3',
+        'who': 'Certain deployers (public bodies, private entities providing public services, and deployers of Annex III '
+               'point 5(b) and 5(c) systems)',
+        'requires': 'Before first use, covered deployers must assess how the system could affect fundamental rights of '
+                    'the people it touches.',
+        'measured': 'Checklist status. Fires at 40 or less. If the duty does not apply, the indicator is set to 100 and '
+                    'flagged.',
+        'limitation': 'Applies to specific deployers only. Article 27 was amended by Regulation (EU) 2026/1744.'},
 }
+# The same for all ten rules.
+APPLIES_FROM = '2 Dec 2027 for Annex III systems, 2 Aug 2028 for Annex I products.'
+READINESS_NOTE = ('All ten rules relate to obligations for high-risk AI systems. For systems in other classes the check '
+                  'is a readiness indicator, not a legal duty.')
+
+REGULATION = {
+    'text': 'Regulation (EU) 2024/1689 (the AI Act), as amended by Regulation (EU) 2026/1744 (the Digital Omnibus on '
+            'AI). Ten checks give the conformity gap.',
+    'url': 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj',
+    'formula': 'Weights of the rules that fire are added, 2.0 is subtracted, and a sigmoid curve turns the result into '
+               '0-100%.',
+    'dates_note': 'Dates as amended by Regulation (EU) 2026/1744; check EUR-Lex before citing.',
+    'footer': 'Plain-language summaries were written by the project team. The legal text is the Regulation itself. '
+              'Limits and weights are project assumptions, not numbers from the Act.',
+}
+# iso: the day from which the entry counts as "applies"
+TIMELINE = [
+    {'iso': '2025-02-02', 'date': '2 Feb 2025', 'text': 'Prohibited practices', 'article': 'Art. 5'},
+    {'iso': '2026-08-02', 'date': 'Aug 2026', 'text': 'Transparency duties', 'article': 'Art. 50'},
+    {'iso': '2027-12-02', 'date': '2 Dec 2027', 'text': 'High-risk obligations for Annex III systems',
+     'article': 'Art. 6(2)'},
+    {'iso': '2028-08-02', 'date': '2 Aug 2028',
+     'text': 'High-risk obligations for safety components of products under Annex I', 'article': 'Art. 6(1)'},
+]
+GLOSSARY = [
+    {'term': 'AI system', 'article': 'Art. 3',
+     'text': 'A machine-based system that works with some degree of autonomy and derives outputs such as predictions, '
+             'recommendations or decisions from the input it receives.'},
+    {'term': 'Provider', 'article': 'Art. 3',
+     'text': 'The party that develops an AI system, or has it developed, and places it on the market or puts it into '
+             'service under its own name.'},
+    {'term': 'Deployer', 'article': 'Art. 3',
+     'text': 'The party that uses an AI system under its authority. Private, non-professional use does not count.'},
+    {'term': 'High-risk AI system', 'article': 'Art. 6',
+     'text': 'A system classified under Art. 6, either through a use case listed in Annex III or through a product '
+             'covered by Annex I.'},
+    {'term': 'Annex III', 'article': 'Art. 6(2)',
+     'text': 'The list of high-risk use cases, for example creditworthiness checks or emergency patient triage.'},
+    {'term': 'Annex I', 'article': 'Art. 6(1)',
+     'text': 'The list of EU product laws, for example on machinery, vehicles and medical devices. AI that is a safety '
+             'component of such a product, or is the product, can be high-risk.'},
+    {'term': 'Conformity assessment', 'article': 'Art. 3',
+     'text': 'The process that shows whether a high-risk AI system meets the requirements of the Act.'},
+    {'term': 'Human oversight', 'article': 'Art. 14',
+     'text': 'People can follow what the system does while it is used, understand its output, and intervene or stop '
+             'it.'},
+    {'term': 'Post-market monitoring', 'article': 'Art. 72',
+     'text': 'The provider collects and analyses data on how the system performs after it is on the market.'},
+    {'term': 'Fundamental rights impact assessment (FRIA)', 'article': 'Art. 27',
+     'text': "A check that certain deployers make before first use: how could the system affect people's fundamental "
+             'rights?'},
+    {'term': 'Serious incident', 'article': 'Art. 3 and 73',
+     'text': 'An incident or malfunction that leads to serious harm, for example to health, property or fundamental '
+             'rights. Providers must report it under Art. 73.'},
+    {'term': 'Conformity gap', 'article': '', 'own': True,
+     'text': 'The percentage calculated on this page from the rules that fire. It describes readiness; it is not a '
+             'legal finding.'},
+]
+EU_CLASSES = [
+    {'name': 'Prohibited', 'basis': 'Art. 5', 'colour': 'red',
+     'text': 'Practices that may not be used at all.'},
+    {'name': 'High-risk', 'basis': 'Art. 6 with Annex III or Annex I', 'colour': 'orange',
+     'text': 'Allowed, but with the strict requirements that the ten rules below refer to.'},
+    {'name': 'Limited', 'basis': 'Art. 50', 'colour': 'amber',
+     'text': 'Transparency obligations, for example telling people that they are talking to an AI system.'},
+    {'name': 'Minimal', 'basis': 'No specific obligations', 'colour': 'green',
+     'text': 'Everything that does not fall into the other classes.'},
+]
+CLASSES_NOTE = ("'Limited' and 'Minimal' are common shorthand; the Act itself speaks of AI systems with specific "
+                'transparency obligations (Art. 50).')
 
 
 def rule_catalogue():
     """All rules with their presentation data, ordered as they are evaluated."""
-    return [{**rule, **RULE_DETAILS[rule['code']], 'article_label': rule['article'],
+    return [{**rule, **RULE_DETAILS[rule['code']], 'article_label': rule['article'], 'applies_from': APPLIES_FROM,
              'article_number': rule['article'].split()[-1]} for rule in RULES]

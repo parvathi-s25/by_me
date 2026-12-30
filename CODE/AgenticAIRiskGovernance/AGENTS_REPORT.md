@@ -1,6 +1,6 @@
 # Agents report
 
-What each agent does, how it decides, and what happened when the 15 demo systems were run (30 Dec 2026, no LLM, nothing saved).
+What each agent does, how it decides, and what happened when the 15 demo systems were run with their profile files (30 Dec 2026, no LLM, nothing saved).
 
 The agents are plain Python classes with fixed rules. They run in this order:
 
@@ -16,7 +16,7 @@ trace to every logged-in user.
 | Purpose | Runs all steps in order and gives the run its final status |
 | Inputs | Log path, profile path, system id, domain |
 | Calls | `DataQualityAgent.run`, `AssessmentAgent.run`, `run_governance_assessment` |
-| Rules | Unknown domain: stop. An agent reports `stopped`: end the run. A step raises an error: retry once, then stop. Otherwise: `needs_input` if any input was estimated or missing, else `completed` |
+| Rules | Unknown domain given: stop. An agent reports `stopped`: end the run. A step raises an error: retry once, then stop. Otherwise: `needs_input` if any input was estimated or missing, else `completed` |
 | Decisions | `continue`, `ask`, `retry`, `stop` |
 | Output | Result dictionary with `status`, all results and `agent_trace` |
 | On failure | Returns `stopped` with the reason; it never raises an error for a failed step |
@@ -66,9 +66,9 @@ Real example (BCU-AI-001):
 | | |
 |---|---|
 | Purpose | Turns the cleaned log and the system profile into one register row and 11 indicators |
-| Inputs | Cleaned decisions, updates, time window, profile |
-| Calls | `build_register_row`, `build_sliders`, `missing_class_fields` |
-| Rules | Bias cannot be measured (no group field in the log): use 40 and ask. A checklist answer is missing: use 50 for that indicator and ask. A question for the EU AI Act class is unanswered: ask. Otherwise: continue |
+| Inputs | Cleaned decisions, updates, time window, profile (optional) |
+| Calls | `infer_profile` if there is no profile, `build_register_row`, `build_sliders`, `missing_class_fields` |
+| Rules | No profile: infer it (next section). No clear domain and none given: stop. Bias cannot be measured (no group field in the log): use 40 and ask. A checklist answer is missing: use 50 for that indicator and ask. A question for the EU AI Act class is unanswered: ask. Otherwise: continue |
 | Output | Register, 11 indicators, where each came from, list of missing inputs |
 | On failure | The Supervisor retries once, then stops |
 | Code | `users/governance/agents.py`, class `AssessmentAgent`; formulas in `sliders.py` and `METHODOLOGY.md` |
@@ -85,6 +85,50 @@ Real example (BCU-AI-002):
   "inputs_summary": "984 decisions, profile found"
 }
 ```
+
+### Profile inference (part of the Assessment agent)
+
+| | |
+|---|---|
+| Purpose | Works out what kind of system a log belongs to when only the log was uploaded |
+| Inputs | System name, its action names, and the names in the rest of the log (for the domain only) |
+| Calls | `infer_profile`, `infer_domain`, `log_overview` (`users/governance/infer.py`) |
+| Rules | Fixed word lists. Domain: 2 points per word in the name, 1 per word in an action, a lead of 2 points is needed. Impact area: first list with a hit. Annex III: only clear word pairs or "loan". Annex I and Art. 50: one word is enough. Full lists: `METHODOLOGY.md`, section 3 |
+| Decisions | `inferred` (a word was found), `assumed` (default the log cannot confirm; Art. 5 is always assumed "no"), `ask` (documents, security, impact assessment: not provided) |
+| Output | Every field with value, basis and evidence. Each one is a trace entry and a chip on the report |
+| On failure | Domain unclear: the web page asks one question; the command line stops with a reason |
+| Code | `users/governance/agents.py`, `AssessmentAgent._infer` |
+
+Real example (loan-agent, upload only):
+
+```json
+{
+  "timestamp": "2026-12-30T16:03:09+00:00",
+  "agent": "AssessmentAgent",
+  "step": "profile inference: annex_iii_area",
+  "decision": "inferred",
+  "reason": "inferred annex_iii_area = Annex III point 5(b): creditworthiness evaluation (demo assumption) ('loan')",
+  "inputs_summary": "system name and actions"
+}
+```
+
+Agreement with the 15 reference profiles (fictional systems, so this does not predict results on real logs):
+
+| Field | Agreement |
+|---|---|
+| Domain | 15 of 15 |
+| Impact area | 12 of 15 |
+| Annex III area | 13 of 15 |
+| Annex I route | 15 of 15 |
+| Contact with people (Art. 50) | 14 of 15 |
+| Prohibited practice (Art. 5) | 15 of 15, but always assumed "no" |
+
+Two misses change the class from High-risk to Minimal: the ED priority scorer and the traffic optimiser. The report marks such a class as
+assumed. In 6 of 15 systems the gap is lower than with a profile, because unanswered questions cannot make a rule fire or the kind of
+system was not recognised. Details: `INFERENCE_CHECK.md`.
+
+**Refinement:** the optional form on a report runs the Assessment agent again with the stored register values and the new answers, without
+the log and without the Data Quality agent. The result is a new, linked report.
 
 ## Compliance step
 
@@ -185,7 +229,7 @@ be estimated. No demo log is bad enough to stop a run; the stop rules are covere
 
 ## Honest assessment
 
-- **Rule-based:** Supervisor, Data Quality, Assessment, the 10 rules, the conformity gap and the EU AI Act class. These agents do not
+- **Rule-based:** Supervisor, Data Quality, Assessment (including the word lists that infer the profile), the 10 rules, the conformity gap and the EU AI Act class. These agents do not
   learn, plan or choose tools. They follow fixed limits. "Agent" here means a step with its own responsibility and recorded decisions.
 - **Learned:** only the risk tier (Random Forest and ResNet). SHAP explains these models.
 - **LLM:** optional, and only for the wording of the summary. It never supplies the tier, gap, class or rules. It could still misstate a

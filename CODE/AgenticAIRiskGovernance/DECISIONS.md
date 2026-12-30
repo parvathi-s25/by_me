@@ -39,3 +39,30 @@
 - Fallback system ids (logs without ids like `BCU001-000104`) are now upper case, because the agents look them up in upper case and did not find them.
 - The test that compared all UI files with the baseline now covers only files outside this phase: forms, login, registration, admin pages and `style.css`.
 - Migration 0004 is applied to the real `db.sqlite3`. Backup: `db.backup-before-ui.sqlite3` (ignored by git, contains personal data).
+
+## Upload-only phase
+
+- "Try a sample" is a fold-out list with radio buttons, not a `<select>`, because the domain question must be the only dropdown.
+- The domain vote falls back to all systems in the same log, because names such as `support-chatbot` say nothing about the domain.
+- "triage" is no medical word next to a financial one. Otherwise `aml-triage` would be a health system.
+- The other mismatches with the reference profiles were left as they are (see `INFERENCE_CHECK.md`).
+- Annex III, Annex I and Art. 50 without a matching word are "assumed", not "inferred". A class below High-risk that rests on this is marked.
+- A domain chosen by the user is used only for systems whose domain is unclear.
+- The page asks the server whether the domain is clear and sends only system and action names for this (`AssessmentPreview/`). Without
+  JavaScript the page asks after the upload, and the file has to be chosen again.
+- Robustness stays 50 when the security answers are missing, as before, although its log half could be measured.
+- The refinement form has three-state answers (not answered, yes, no), so an unanswered question is not counted as "no".
+- The register now stores how often groups A and B get each action. The refinement can then measure bias once the favourable action is known.
+- The old checklist and profile file fields still work in the backend, but no page links to them.
+- "Measured + checklist" is now called "Measured + profile", because the impact area can be inferred.
+- Migration 0005 is applied to the real `db.sqlite3`. All rows are intact.
+
+### Legal texts to verify (added beyond the supplied table)
+
+- **Art. 72 title:** the official title ends with "for high-risk AI systems". The full title is used.
+- **Glossary:** all definitions except the parts taken from the table were written for this project after Art. 3, 5, 6 and 73.
+- **Class cards:** the short descriptions, and Art. 50 "telling people that they are talking to an AI system" as an example.
+- **Timeline:** the 2027 and 2028 dates were confirmed by a web search in law firm publications. The number 2026/1744 and the changes to
+  Art. 11 and 27 were not confirmed there. The search also found that some systems that generate content and were on the market before
+  2 Aug 2026 have until 2 Dec 2026 for Art. 50(2); the page does not mention this.
+- **"In short" sentences** on the rule cards (`meaning` in `rules.py`) are the project's own.

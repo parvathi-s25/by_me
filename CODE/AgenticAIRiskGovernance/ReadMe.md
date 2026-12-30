@@ -135,6 +135,9 @@ $d = "datasets\EU_AI_Act_Governance_Datasets\Finance"
 python manage.py assess_logs --log "$d\Finance_01_Raw_Logs.log" --profile "$d\Finance_04b_System_Profile.csv" --system BCU-AI-001 --domain finance --no-llm
 ```
 
+Leave out `--profile` and `--domain` to let the Assessment Agent infer them. `python manage.py check_inference` compares its guesses
+with the reference profiles and writes `INFERENCE_CHECK.md`.
+
 | Option | Effect |
 |---|---|
 | `--system all` | assess every system in the log |
@@ -159,7 +162,7 @@ python manage.py test
 | Risk tier | weighted formula | Random Forest + ResNet ensemble; the formula result is kept as a baseline |
 | Explanation | value x weight, not SHAP | SHAP |
 | Rules | 6 of 10 can fire | all 10 |
-| EU AI Act class | not assessed | from the system profile |
+| EU AI Act class | not assessed | from the system profile, or inferred from the log |
 
 All datasets are synthetic. See [METHODOLOGY.md](METHODOLOGY.md) for formulas, metrics and limitations, and
 [AGENTS_REPORT.md](AGENTS_REPORT.md) for the agents.
@@ -226,8 +229,15 @@ http://127.0.0.1:8000/AgenticRiskAssessment/
 ```
 
 1. Choose a `.log` or `.txt` file (UTF-8, up to 25 MB), or a sample.
-2. Answer the quick checklist, or upload a profile file. A template can be downloaded on the page.
-3. Select the systems found in the log (up to 20) and run the assessment.
+2. Keep or untick the systems found in the log (up to 20) and run the assessment.
+
+Nothing else has to be filled in. The Assessment Agent infers the domain, impact area, Annex III and Annex I use and the contact with
+people from the system and action names. If the domain is unclear, the page asks for it with one dropdown. Documents, security and the
+fundamental rights impact assessment cannot be seen in a log: they are marked "Not provided" and the report warns that the gap may be
+understated. Samples run the same way; "Also use the sample's profile file" adds the prepared answers.
+
+**Improve this result (optional)**, at the end of a report, asks these questions. The answers start a new run from the stored
+register values and are saved as a second, linked report.
 
 One system opens its report; several systems open a batch summary. If the log is not good enough, the page explains why and
 nothing is saved. The uploaded file is never kept: only its name, SHA-256, line count and the results are stored.
@@ -260,7 +270,8 @@ EUAIA-ART15-ROBUSTNESS
 EUAIA-ART27-FRIA
 ```
 
-It also shows the latest compliance result for the logged-in user.
+It explains the articles, key terms, classes and dates of the EU AI Act, and shows the latest result of the logged-in user. All texts
+are in `users/governance/rules.py`.
 
 ### Governance Reports
 

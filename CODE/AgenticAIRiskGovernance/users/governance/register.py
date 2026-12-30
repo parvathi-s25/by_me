@@ -37,6 +37,17 @@ def favourable_rate_gap(decisions, action):
     return float(abs(rates['A'] - rates['B']))
 
 
+def group_action_rates(decisions, limit=20):
+    """{action: {'A': rate, 'B': rate}} of the most frequent actions, so that bias can be measured later."""
+    actions = [a for a in decisions['action'].value_counts().index[:limit] if a != 'UNKNOWN']
+    rates = {}
+    for action in actions:
+        by_group = (decisions['action'] == action).groupby(decisions['group']).mean()
+        if 'A' in by_group and 'B' in by_group:
+            rates[action] = {'A': round(float(by_group['A']), 6), 'B': round(float(by_group['B']), 6)}
+    return rates
+
+
 def build_register_row(system_id, decisions, updates, window_days, profile=None):
     rows = decisions[decisions['system_id'] == system_id]
     if rows.empty:
@@ -60,6 +71,7 @@ def build_register_row(system_id, decisions, updates, window_days, profile=None)
         'group_data_logged': int(group_logged),
         'favourable_rate_gap': (
             favourable_rate_gap(rows, favourable_action(system_id, profile)) if group_logged else None),
+        'group_action_rates': group_action_rates(rows) if group_logged else {},
         'incidents': int(rows['incident_flag'].sum()),
         'incident_severity_sum': int(rows['incident_severity'].sum()),
         'incident_rate': float(rows['incident_flag'].mean()),

@@ -7,11 +7,13 @@ import hashlib
 import io
 import tempfile
 import uuid
+from functools import lru_cache
 from pathlib import Path
 
 from django.db import transaction
 from django.utils.text import get_valid_filename
 
+from .infer import NOT_PROVIDED, PROVIDED, infer_domain, log_overview, system_line
 from .sliders import DOC_FIELDS, SEC_FIELDS
 
 SAMPLES_DIR = Path(__file__).resolve().parents[2] / 'samples'
@@ -53,20 +55,27 @@ class UploadError(Exception):
     """A problem the user can fix; the message is shown on the page."""
 
 
+class DomainNeeded(UploadError):
+    """The domain could not be inferred; the page shows its only dropdown."""
+
+
 def sample_files(domain):
     folder = SAMPLES_DIR / domain
     return (folder / ('%s_01_Raw_Logs.log' % domain.title()), folder / ('%s_04b_System_Profile.csv' % domain.title()))
 
 
+@lru_cache(maxsize=None)
+def _systems_in_sample(domain):
+    from .logs import clean_events, parse_log
+
+    overview = log_overview(clean_events(parse_log(sample_files(domain)[0])[0])[0])
+    return [{'id': system_id, 'name': name} for system_id, (name, _) in overview.items()]
+
+
 def sample_systems():
-    """{domain: [{id, name}]} of the bundled samples."""
-    found = {}
-    for domain in DOMAINS:
-        log, profile = sample_files(domain)
-        if log.is_file() and profile.is_file():
-            rows = _read_profile(profile.read_bytes())
-            found[domain] = [{'id': row['system_id'], 'name': row['system_name']} for row in rows]
-    return found
+    """{domain: [{id, name}]} of the bundled samples, named as in the log."""
+    return {domain: _systems_in_sample(domain) for domain in DOMAINS
+            if all(path.is_file() for path in sample_files(domain))}
 
 
 def _domain_key(text):
@@ -122,7 +131,11 @@ def _checklist_profile(post):
 
 
 def _prepare(post, files, folder):
-    """Return (log path, sha256, file name, rows from a profile file or None, checklist row or None)."""
+    """Return (log path, sha256, file name, rows from a profile file or None, checklist row or None).
+
+    The page sends only a log, so both profile parts are None and the Assessment Agent infers the profile.
+    A profile file or the old checklist is still accepted (details_mode).
+    """
     sample = post.get('sample')
     if sample:
         if sample not in DOMAINS:
@@ -130,22 +143,24 @@ def _prepare(post, files, folder):
         log, profile = sample_files(sample)
         if not (log.is_file() and profile.is_file()):
             raise UploadError('The sample files are missing.')
-        return log, hashlib.sha256(log.read_bytes()).hexdigest(), log.name, _read_profile(profile.read_bytes()), None
+        rows = _read_profile(profile.read_bytes()) if post.get('use_sample_profile') else None
+        return log, hashlib.sha256(log.read_bytes()).hexdigest(), log.name, rows, None
 
     upload = files.get('log_file')
     if not upload:
         raise UploadError('Please choose a log file or a sample.')
+    rows = checklist = None
     if post.get('details_mode') == 'file':
         profile = files.get('profile_file')
         if not profile:
-            raise UploadError('Please choose a profile file or use the quick checklist.')
+            raise UploadError('Please choose a profile file .')
         if not profile.name.lower().endswith('.csv') or profile.size > MAX_PROFILE_BYTES:
             raise UploadError('The profile must be a .csv file of at most 1 MB.')
-        rows, checklist = _read_profile(profile.read()), None
-    else:
+        rows = _read_profile(profile.read())
+    elif post.get('details_mode') == 'checklist':
         if post.get('domain') not in DOMAINS:
             raise UploadError('Please choose the domain.')
-        rows, checklist = None, _checklist_profile(post)
+        checklist = _checklist_profile(post)
     path, sha256 = _store_log(upload, folder)
     return path, sha256, upload.name[-255:], rows, checklist
 
@@ -157,6 +172,23 @@ def _write_profile(rows, folder):
         writer.writeheader()
         writer.writerows(rows)
     return path
+
+
+def _inferred_domains(overview, selected, chosen):
+    """{system: None if the agent can infer the domain, else the domain the user chose}."""
+    lines = [system_line(*item) for item in overview.values()]
+    unclear = [system for system in selected if infer_domain(*overview[system], lines)['basis'] == NOT_PROVIDED]
+    if unclear and chosen not in DOMAINS:
+        raise DomainNeeded("We couldn't detect the domain. Choose it below, select the log file again and run the "
+                           'assessment.')
+    return {system: chosen if system in unclear else None for system in selected}
+
+
+def domain_needed(systems):
+    """Preview for the page: True if the domain of a system cannot be inferred. systems: [{name, actions}]."""
+    items = [(str(s['name']).lower(), [str(action) for action in s['actions']]) for s in systems]
+    lines = [system_line(*item) for item in items]
+    return any(infer_domain(*item, lines)['basis'] == NOT_PROVIDED for item in items)
 
 
 def run_upload(post, files, loginid, user_name):
@@ -171,7 +203,8 @@ def run_upload(post, files, loginid, user_name):
         folder = Path(name)
         log, sha256, file_name, rows, checklist = _prepare(post, files, folder)
         decisions = clean_events(parse_log(log)[0])[0]
-        names = {str(k): v for k, v in decisions.groupby('system_id')['system_key'].first().items()}
+        overview = log_overview(decisions)
+        names = {system_id: name for system_id, (name, _) in overview.items()}
         if not names:
             raise UploadError('No decision lines were found. Check that the log uses the expected key=value format.')
         selected = list(dict.fromkeys(post.getlist('systems'))) or sorted(names)
@@ -183,13 +216,16 @@ def run_upload(post, files, loginid, user_name):
         if checklist is not None:
             rows = [{**checklist, 'system_id': system, 'system_name': names[system], 'domain': post['domain']}
                     for system in selected]
-        profile = _write_profile(rows, folder)
-        domains = {row['system_id'].upper(): _domain_key(row['domain']) for row in rows}
-        without = [system for system in selected if not domains.get(system)]
-        if without:
-            raise UploadError(
-                'The profile file has no row with a valid domain (Healthcare, Finance or Autonomous systems) for: %s.'
-                % ', '.join(without))
+        if rows is None:
+            profile, domains = None, _inferred_domains(overview, selected, post.get('domain'))
+        else:
+            profile = _write_profile(rows, folder)
+            domains = {row['system_id'].upper(): _domain_key(row['domain']) for row in rows}
+            without = [system for system in selected if not domains.get(system)]
+            if without:
+                raise UploadError(
+                    'The profile file has no row with a valid domain (Healthcare, Finance or Autonomous systems) '
+                    'for: %s.' % ', '.join(without))
         # The pages work offline and send nothing derived from a log to a third party, so no LLM here.
         results = [run_log_assessment(log, profile, system, domains[system], use_llm=False) for system in selected]
 
@@ -209,3 +245,74 @@ def run_upload(post, files, loginid, user_name):
 
 def _filled(texts):
     return {key: value for key, value in texts.items() if value}
+
+
+# --- Optional refinement on the report page ---
+
+REFINE_GROUPS = (
+    ('About the system', ('domain', *CHECKLIST_CHOICES)),
+    ('Documents that exist', DOC_FIELDS),
+    ('Security measures in place', SEC_FIELDS),
+)
+_YES_NO_LABELS = [('yes', 'Yes'), ('no', 'No')]
+REFINE_OPTIONS = {
+    'domain': list(DOMAINS.items()),
+    'impact_area': [(area, area) for area in IMPACT_AREAS],
+    'annex_iii_area': [('none', 'None')] + [(str(i), '%d. %s' % (i, name)) for i, name in enumerate(ANNEX_III, 1)],
+    'annex_i_route': _YES_NO_LABELS,
+    'interacts_with_people_art50': _YES_NO_LABELS,
+    'prohibited_practice_art5': _YES_NO_LABELS + [('not_sure', 'Not sure')],
+    'fria_art27_status': list(FRIA.items()),
+    **{name: _YES_NO_LABELS for name in DOC_FIELDS + SEC_FIELDS},
+}
+
+
+def can_refine(assessment):
+    return bool(assessment.register_values and assessment.profile_values and assessment.data_quality)
+
+
+def bias_actions(assessment):
+    """Actions the user can name as the favourable one, if that would make the bias measurable."""
+    register = assessment.register_values or {}
+    if register.get('favourable_rate_gap') is not None or register.get('mean_data_level') == 0:
+        return []
+    return list(register.get('group_action_rates') or {})
+
+
+def refine(assessment, post):
+    """Re-run an assessment from its stored register values with the answers of the form. Blank keeps a value."""
+    from .agents import STOPPED, run_refinement, save_assessment
+
+    if not can_refine(assessment):
+        raise UploadError('This report has no stored values to start from. Please upload the log again.')
+    fields, register = dict(assessment.profile_values), dict(assessment.register_values)
+    changed = []
+    for name, options in REFINE_OPTIONS.items():
+        answer = post.get(name, '')
+        if not answer:
+            continue
+        if answer not in dict(options):
+            raise UploadError('Unknown answer for %s.' % name)
+        value = CHECKLIST_CHOICES.get(name, {}).get(answer, answer)
+        fields[name] = {'value': value, 'basis': PROVIDED if value else NOT_PROVIDED,
+                        'evidence': 'answered on the report page'}
+        changed.append(name)
+    action = post.get('favourable_action', '')
+    if action:
+        if action not in bias_actions(assessment):
+            raise UploadError('Unknown favourable action.')
+        rates = register['group_action_rates'][action]
+        register['favourable_rate_gap'] = abs(rates['A'] - rates['B'])
+        changed.append('favourable_action')
+    if not changed:
+        raise UploadError('Answer at least one question to refine the result.')
+
+    result = run_refinement(
+        register['system_id'], assessment.system_name, register, fields, assessment.data_quality,
+        'refinement of report %d, answered: %s' % (assessment.pk, ', '.join(changed)))
+    if result['status'] == STOPPED:
+        raise UploadError('The refinement could not be completed. Please try again.')
+    return save_assessment(
+        result, assessment.loginid, assessment.user_name, refined_from=assessment, use_case=assessment.use_case,
+        policy_context=assessment.policy_context, source_file_name=assessment.source_file_name,
+        source_sha256=assessment.source_sha256)

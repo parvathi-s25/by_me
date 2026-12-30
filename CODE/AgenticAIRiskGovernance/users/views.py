@@ -4,12 +4,15 @@ import logging
 
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.views.decorators.http import require_POST
 from django.contrib import messages
 from .agentic_governance import run_governance_assessment
 from .forms import AgenticRiskAssessmentForm, UserRegistrationForm
 from .governance import uploads
-from .governance.presentation import home_context, report_context, status_view, stopped_view, gap_colour, tier_colour
-from .governance.rules import rule_catalogue
+from .governance.presentation import (
+    class_uncertain, gap_colour, home_context, refine_form, report_context, rules_page_context, status_view,
+    stopped_view, tier_colour,
+)
 from .models import AgenticRiskAssessment, UserRegistrationModel
 
 logger = logging.getLogger(__name__)
@@ -81,6 +84,8 @@ def AgenticRiskAssessmentView(request):
     try:
         batch_id, saved, stopped = uploads.run_upload(
             request.POST, request.FILES, loginid, request.session.get('loggeduser', 'Guest User'))
+    except uploads.DomainNeeded as error:
+        return _assessment_page(request, error=str(error), ask_domain=True)
     except uploads.UploadError as error:
         logger.warning('Log upload rejected loginid=%s reason=%s', loginid, error)
         return _assessment_page(request, error=str(error))
@@ -95,19 +100,25 @@ def AgenticRiskAssessmentView(request):
     return redirect('AssessmentBatch', batch_id=batch_id)
 
 
-def _assessment_page(request, error=None, stopped=None):
+def _assessment_page(request, error=None, stopped=None, ask_domain=False):
     return render(request, 'users/AgenticRiskAssessment.html', {
         'error': error,
         'stopped': stopped,
+        'ask_domain': ask_domain,
         'samples': uploads.sample_systems(),
         'domains': uploads.DOMAINS.items(),
-        'impact_areas': uploads.IMPACT_AREAS,
-        'annex_iii': list(enumerate(uploads.ANNEX_III, 1)),
-        'fria': uploads.FRIA.items(),
-        'documents': [(name, uploads.CHECKLIST_LABELS[name]) for name in uploads.DOC_FIELDS],
-        'security': [(name, uploads.CHECKLIST_LABELS[name]) for name in uploads.SEC_FIELDS],
         'max_systems': uploads.MAX_SYSTEMS,
     })
+
+
+@require_POST
+def AssessmentPreviewView(request):
+    """Tells the page whether it must ask for the domain. Receives system and action names only, stores nothing."""
+    try:
+        needed = uploads.domain_needed(json.loads(request.body)['systems'][:200])
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({'error': 'invalid request'}, status=400)
+    return JsonResponse({'domain_needed': needed})
 
 
 def _manual_assessment(request):
@@ -145,7 +156,7 @@ def AssessmentBatchView(request, batch_id):
     stopped = request.session.get('stopped_batch') or {}
     return render(request, 'users/BatchSummary.html', {
         'cards': [{'assessment': a, 'status': status_view(a.compliance_status), 'tier_colour': tier_colour(a.risk_tier),
-                   'gap_colour': gap_colour(a.violation_probability)} for a in assessments],
+                   'gap_colour': gap_colour(a.violation_probability), 'class_uncertain': class_uncertain(a)} for a in assessments],
         'file_name': assessments[0].source_file_name,
         'stopped': stopped.get('systems') if stopped.get('id') == batch_id else None,
     })
@@ -156,15 +167,8 @@ def ComplianceRulesView(request):
     latest = AgenticRiskAssessment.objects.filter(
         loginid=request.session.get('loginid', 'guest')
     ).first()
-    rules = rule_catalogue()
-    heaviest = max(rule['weight'] for rule in rules)
-    for rule in rules:
-        rule['weight_percent'] = round(100 * rule['weight'] / heaviest)
     return render(request, 'users/ComplianceRules.html', {
-        'rules': rules,
-        'articles': sorted({rule['article_number'] for rule in rules}, key=int),
-        'latest': report_context(latest) if latest else None,
-    })
+        **rules_page_context(), 'latest': report_context(latest) if latest else None})
 
 
 def GovernanceReportsView(request):
@@ -186,9 +190,11 @@ def _may_see_trace(request):
     return bool(request.session.get('loginid') or request.session.get('is_admin'))
 
 
-def _report_page(request, assessment):
+def _report_page(request, assessment, refine_error=None):
     return render(request, 'users/GovernanceReportDetail.html', {
         'report': report_context(assessment),
+        'refine_form': refine_form(assessment),
+        'refine_error': refine_error,
         'show_trace': _may_see_trace(request),
         'is_admin': bool(request.session.get('is_admin')),
     })
@@ -197,6 +203,18 @@ def _report_page(request, assessment):
 def GovernanceReportDetailView(request, pk):
     logger.info('Governance report detail requested loginid=%s report_id=%s', request.session.get('loginid', 'guest'), pk)
     return _report_page(request, _visible_report(request, pk))
+
+
+@require_POST
+def GovernanceReportRefineView(request, pk):
+    """Optional: answer open questions and save the result as a new, linked assessment."""
+    assessment = _visible_report(request, pk)
+    try:
+        refined = uploads.refine(assessment, request.POST)
+    except uploads.UploadError as error:
+        return _report_page(request, assessment, refine_error=str(error))
+    logger.info('Assessment refined loginid=%s from=%s new=%s', request.session.get('loginid', 'guest'), pk, refined.pk)
+    return redirect('GovernanceReportDetail', pk=refined.pk)
 
 
 def GovernanceReportPdfView(request, pk):

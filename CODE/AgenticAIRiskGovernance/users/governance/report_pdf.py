@@ -104,11 +104,17 @@ def build_pdf(report, include_trace=True):
         facts.append('Log: %s (%s lines)' % (a.source_file_name, a.source_line_count))
     if report['legacy']:
         facts.append('Legacy assessment')
+    if report['refined_from']:
+        facts.append('Refines report %s' % report['refined_from'])
     status_style = ParagraphStyle('status', BODY, fontName='Helvetica-Bold', fontSize=11, leading=15, borderPadding=7,
                                   textColor=colors.white, backColor=COLOURS[report['status']['colour']],
                                   spaceBefore=12, spaceAfter=14)
     parts += [_text('  |  '.join(facts), SMALL), _text(report['status']['label'], status_style), _cards(report),
               Spacer(1, 5)]
+    if report['class_uncertain']:
+        parts.append(_text('EU AI Act class assumed: nothing in the log pointed to a high-risk use. Check this yourself.', SMALL))
+    if report['estimate_warning']:
+        parts += [_strong(report['estimate_warning']), Spacer(1, 4)]
     baseline = a.baseline_formula_tier or a.risk_tier
     parts.append(_text(
         'Baseline formula: %s (score %.1f). The tier is the overall risk level; the conformity gap is the readiness '
@@ -122,6 +128,12 @@ def build_pdf(report, include_trace=True):
         parts += [Spacer(1, 3), _strong('Use case:', a.use_case)]
     if a.policy_context:
         parts.append(_strong('Policy context:', a.policy_context))
+
+    if report['profile']:
+        parts += [_text('System profile', HEADING), _table(
+            [[_strong('Question'), _strong('Value'), _strong('Basis'), _strong('Evidence')]] + [
+                [_text(p['label']), _text(p['value'] or 'Unknown'), _text(p['basis']), _text(p['evidence'], SMALL)]
+                for p in report['profile']], (.28, .3, .14, .28))]
 
     parts.append(_text('Rules fired', HEADING))
     if report['fired']:

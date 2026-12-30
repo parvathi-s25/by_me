@@ -47,6 +47,7 @@ class UiTestCase(OfflineTestCase):
         session.save()
 
     def upload(self, content, name='demo.log', **extra):
+        """Upload with the old checklist, which the backend still accepts."""
         return self.client.post(self.url, {**CHECKLIST, 'log_file': SimpleUploadedFile(name, content), **extra})
 
     def legacy_record(self, **extra):

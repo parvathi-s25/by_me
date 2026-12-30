@@ -9,19 +9,29 @@
             <span class="gv-chip"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ a.created_at|date:"d M Y H:i" }} UTC</span>
             {% if a.source_file_name %}<span class="gv-chip" title="SHA-256 {{ a.source_sha256 }}"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>{{ a.source_file_name }}</span>{% endif %}
             {% if report.legacy %}<span class="gv-chip gv-amber">Legacy assessment</span>{% endif %}
+            {% if report.refined_from %}<a class="gv-chip" href="{% url 'GovernanceReportDetail' report.refined_from %}"><i class="fa-solid fa-link" aria-hidden="true"></i>Refines report {{ report.refined_from }}</a>{% endif %}
+            {% for pk in report.refinements %}<a class="gv-chip" href="{% url 'GovernanceReportDetail' pk %}"><i class="fa-solid fa-link" aria-hidden="true"></i>Refined in report {{ pk }}</a>{% endfor %}
         </div>
         <h1>{{ a.system_name }}</h1>
         {% if a.use_case %}<p class="gv-lead">{{ a.use_case }}</p>{% endif %}
     </header>
 
+    {% if refine_error %}<div class="gv-callout gv-callout-red" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><p>{{ refine_error }}{% if refine_form %} <a href="#improve">Back to the questions</a>{% endif %}</p></div>{% endif %}
     <div class="gv-status gv-status-{{ report.status.colour }}">
         <i class="fa-solid {% if report.status.colour == 'green' %}fa-circle-check{% else %}fa-triangle-exclamation{% endif %}" aria-hidden="true"></i>
         <div><strong>{{ report.status.label }}</strong><span>{{ report.status.advice }}</span></div>
     </div>
 
+    {% if report.estimate_warning %}
+    <section class="gv-callout gv-callout-amber gv-estimates" aria-label="Estimated or missing inputs"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><div>
+        <p><b>{{ report.estimate_warning }}</b>{% if refine_form %} <a href="#improve">Improve this result</a>{% endif %}</p>
+        {% if report.warnings %}<details><summary>What was estimated or is missing ({{ report.warnings|length }})</summary><ul>{% for w in report.warnings %}<li><b>{{ w.label }}{% if w.value is not None %} (estimated: {{ w.value }}){% else %} (missing){% endif %}.</b> {{ w.reason }}</li>{% endfor %}</ul></details>{% endif %}
+    </div></section>
+    {% endif %}
+
     <section class="gv-headline" aria-label="Key results">
         {% if a.eu_ai_act_class %}
-        <div class="gv-card"><h2>EU AI Act class</h2><p class="gv-big gv-big-wrap">{{ a.eu_ai_act_class }}</p>{% if a.eu_legal_basis %}<p class="gv-small">{{ a.eu_legal_basis }}</p><p class="gv-small">{{ a.eu_applies_from }}</p>{% endif %}</div>
+        <div class="gv-card"><h2>EU AI Act class</h2><p class="gv-big gv-big-wrap">{{ a.eu_ai_act_class }}</p>{% if a.eu_legal_basis %}<p class="gv-small">{{ a.eu_legal_basis }}</p><p class="gv-small">{{ a.eu_applies_from }}</p>{% endif %}{% if report.class_uncertain %}<p class="gv-small gv-text-amber"><b>Assumed:</b> nothing in the log pointed to a high-risk use. Check this yourself.</p>{% endif %}</div>
         {% endif %}
         <div class="gv-card"><h2>Risk tier ({% if a.ml_risk_tier %}model{% else %}formula{% endif %})</h2><p class="gv-big gv-text-{{ report.tier_colour }}">{{ a.risk_tier|title }}</p>
             {% if report.probabilities %}
@@ -38,9 +48,10 @@
     <p class="gv-baseline">Baseline formula: <b>{{ a.baseline_formula_tier|default:a.risk_tier|title }}</b>, score {{ a.risk_score|floatformat:1 }}
         <span class="gv-tip" tabindex="0" aria-describedby="tier-tip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="visually-hidden">What is the difference?</span><span role="tooltip" id="tier-tip">Tier = overall risk level from the model; conformity gap = readiness against the 10 rules. They measure different things.</span></span></p>
 
-    {% if report.warnings %}
-    <section class="gv-warnings" aria-label="Estimated or missing inputs">
-        {% for w in report.warnings %}<div class="gv-callout gv-callout-amber"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><p><b>{{ w.label }}{% if w.value is not None %} (estimated: {{ w.value }}){% else %} (missing){% endif %}.</b> {{ w.reason }}</p></div>{% endfor %}
+    {% if report.profile %}
+    <section class="gv-card"><h2><i class="fa-solid fa-id-card" aria-hidden="true"></i>System profile</h2>
+        <p class="gv-small">The EU AI Act class is based on these values. Point at a chip or focus it to see the evidence.</p>
+        <dl class="gv-profile">{% for p in report.profile %}<div><dt>{{ p.label }}</dt><dd><span>{{ p.value|default:"Unknown" }}</span> <span class="gv-tip" tabindex="0"><span class="gv-basis gv-basis-{{ p.kind }}">{{ p.basis }}</span><span role="tooltip">{{ p.evidence }}</span></span></dd></div>{% endfor %}</dl>
     </section>
     {% endif %}
 
@@ -98,6 +109,20 @@
         </ol></details>
         {% if is_admin %}<a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReportTrace' a.pk %}"><i class="fa-solid fa-code" aria-hidden="true"></i>Download raw trace (JSON)</a>{% endif %}
         {% else %}<p class="mb-0"><a href="{% url 'UserLogin' %}">Log in</a> to see what each agent decided and why.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    {% if refine_form %}
+    <section class="gv-card" id="improve">
+        <details class="gv-improve"{% if refine_error %} open{% endif %}><summary><h2>Improve this result (optional)</h2></summary>
+        <p>Answer what you know and leave the rest. The assessment runs again with the values already measured from the log and is saved as a new report.</p>
+        <form method="post" action="{% url 'GovernanceReportRefine' a.pk %}">{% csrf_token %}
+            {% for group in refine_form.groups %}<fieldset><legend>{{ group.title }}</legend><div class="gv-fields">
+                {% for f in group.fields %}<div><label for="r-{{ f.name }}">{{ f.label }}</label><select class="form-select" id="r-{{ f.name }}" name="{{ f.name }}"><option value="">{{ f.keep }}</option>{% for value, label in f.options %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select></div>{% endfor %}
+            </div></fieldset>{% endfor %}
+            {% if refine_form.actions %}<fieldset><legend>Bias</legend><div class="gv-fields"><div><label for="r-action">Which action is good for the person?</label><select class="form-select" id="r-action" name="favourable_action"><option value="">Not answered</option>{% for action in refine_form.actions %}<option>{{ action }}</option>{% endfor %}</select><p class="gv-small">With this, bias between groups A and B can be measured.</p></div></div></fieldset>{% endif %}
+            <button class="gv-btn gv-btn-primary" type="submit">Run again with these answers</button>
+        </form></details>
     </section>
     {% endif %}
 

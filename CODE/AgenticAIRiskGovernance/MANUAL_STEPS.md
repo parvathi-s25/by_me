@@ -45,7 +45,8 @@ python manage.py test
 
 ## 4. Other computers: update packages and database
 
-**Why:** the UI phase added `reportlab` and migration 0004. On this PC both are done.
+**Why:** the UI phase added `reportlab`, and the database changed (migrations 0004 and 0005). On this PC both are done. Every other copy of
+the project needs these commands, otherwise its pages fail.
 
 ```powershell
 pip install -r requirements.txt

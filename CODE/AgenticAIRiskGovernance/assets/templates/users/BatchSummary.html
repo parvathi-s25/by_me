@@ -13,7 +13,7 @@
             <h2>{{ card.assessment.system_name }}</h2>
             <p><span class="gv-chip gv-{{ card.status.colour }}">{{ card.status.label }}</span></p>
             <dl>
-                <div><dt>EU AI Act class</dt><dd>{{ card.assessment.eu_ai_act_class }}</dd></div>
+                <div><dt>EU AI Act class</dt><dd>{{ card.assessment.eu_ai_act_class }}{% if card.class_uncertain %} <span class="gv-basis gv-basis-estimated">Assumed</span>{% endif %}</dd></div>
                 <div><dt>Risk tier</dt><dd class="gv-text-{{ card.tier_colour }}">{{ card.assessment.risk_tier|title }}</dd></div>
                 <div><dt>Conformity gap</dt><dd class="gv-text-{{ card.gap_colour }}">{{ card.assessment.violation_probability|floatformat:1 }}%</dd></div>
             </dl>

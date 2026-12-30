@@ -10,6 +10,9 @@ from statistics import median
 
 from .. import agentic_governance as pipeline
 from .eu_class import missing_class_fields
+from .infer import (
+    ASSUMED, INFERRED, NOT_PROVIDED, PROVIDED, infer_profile, log_overview, supplied_profile, system_line,
+)
 from .logs import clean_events, parse_log
 from .register import build_register_row
 from .sliders import build_sliders
@@ -70,14 +73,31 @@ class DataQualityAgent:
 
 
 class AssessmentAgent:
-    """Turns the cleaned log and the profile into the register row and the 11 sliders."""
+    """Turns the cleaned log and the profile into the register row and the 11 sliders.
+
+    Without a profile it infers one from the log. A refinement brings profile_fields and the stored register.
+    """
 
     name = 'AssessmentAgent'
 
     def run(self, state):
         system_id = state['system_id']
-        profile = load_profiles(state.get('profile_path')).get(system_id, {})
-        register = build_register_row(
+        source = 'refined in the report'
+        if 'profile_fields' in state:
+            profile = self._as_profile(state['profile_fields'], state.get('system_name'))
+        else:
+            profile = load_profiles(state.get('profile_path')).get(system_id)
+            source = 'found'
+            if profile:
+                state = {**state, 'profile_fields': supplied_profile(profile, state['domain'])}
+            else:
+                state, profile = self._infer(state)
+                source = 'inferred from the log'
+        state = {**state, 'domain': state['profile_fields']['domain']['value']}
+        if state['domain'] not in pipeline.DOMAIN_WEIGHT:
+            reason = 'the domain could not be detected from the log and was not given'
+            return _traced(state, self.name, 'find domain', 'stop', reason, status=STOPPED, stop_reason=reason)
+        register = state.get('register') or build_register_row(
             system_id, state['decisions'], state['updates'], state['window_days'], profile)
         sliders, basis, needs_input = build_sliders(register, profile, state.get('bias_estimate'))
         for field in missing_class_fields(profile):
@@ -87,8 +107,30 @@ class AssessmentAgent:
             state, self.name, 'build register and sliders', 'ask' if needs_input else 'continue',
             'estimated or missing: %s' % ', '.join(i['field'] for i in needs_input) if needs_input
             else 'all sliders measured or taken from the checklist',
-            '%d decisions, profile %s' % (register['decisions'], 'found' if profile else 'not found'),
+            '%d decisions, profile %s' % (register['decisions'], source),
             profile=profile, register=register, sliders=sliders, slider_basis=basis, needs_input=needs_input)
+
+
+    @staticmethod
+    def _as_profile(fields, system_name):
+        return {**{name: field['value'] for name, field in fields.items()}, 'system_name': system_name}
+
+    def _infer(self, state):
+        """Infer the profile and record each value with its evidence in the trace."""
+        overview = log_overview(state['decisions'])
+        name, actions = overview[state['system_id']]
+        fields = infer_profile(name, actions, [system_line(*item) for item in overview.values()])
+        if state['domain']:
+            fields['domain'] = {'value': state['domain'], 'basis': PROVIDED, 'evidence': 'given with the request'}
+        unknown = [field for field, item in fields.items() if item['basis'] == NOT_PROVIDED]
+        for field, item in fields.items():
+            if item['basis'] in (INFERRED, ASSUMED):
+                state = _traced(state, self.name, 'profile inference: %s' % field, item['basis'], '%s %s = %s (%s)' % (
+                    item['basis'], field, item['value'], item['evidence']), 'system name and actions')
+        if unknown:
+            state = _traced(state, self.name, 'profile inference: open questions', 'ask',
+                            'not provided: %s' % ', '.join(unknown), 'system name and actions')
+        return {**state, 'profile_fields': fields}, self._as_profile(fields, name)
 
 
 class ComplianceAgent:
@@ -114,15 +156,16 @@ class SupervisorAgent:
 
     name = 'SupervisorAgent'
     # Working data that must not end up in the JSON-friendly result.
-    _internal = ('decisions', 'updates', 'log_path', 'profile_path')
+    _internal = ('decisions', 'updates', 'log_path', 'profile_path', 'request')
 
     def __init__(self, data_quality=None, assessment=None):
         self.agents = [data_quality or DataQualityAgent(), assessment or AssessmentAgent()]
 
     def run(self, state):
-        state = _traced({'needs_input': [], **state}, self.name, 'start', 'continue', 'assessment requested',
-                        'system=%s domain=%s' % (state['system_id'], state['domain']))
-        if state['domain'] not in pipeline.DOMAIN_WEIGHT:
+        state = _traced({'needs_input': [], **state}, self.name, 'start', 'continue',
+                        state.get('request', 'assessment requested'),
+                        'system=%s domain=%s' % (state['system_id'], state['domain'] or 'to be inferred'))
+        if state['domain'] and state['domain'] not in pipeline.DOMAIN_WEIGHT:
             reason = 'unknown domain %s' % state['domain']
             return self._finish({**state, 'status': STOPPED, 'stop_reason': reason})
         for agent in self.agents:
@@ -166,13 +209,26 @@ class SupervisorAgent:
         return {key: value for key, value in state.items() if key not in self._internal}
 
 
-def run_log_assessment(log_path, profile_path, system_id, domain, bias_estimate=None, use_llm=True):
-    """Assess one system from its raw log. The result always has a status and an agent_trace."""
+def run_log_assessment(log_path, profile_path, system_id, domain=None, bias_estimate=None, use_llm=True):
+    """Assess one system from its raw log. The result always has a status and an agent_trace.
+
+    Without a profile the Assessment Agent infers one; without a domain it infers that as well.
+    """
     return SupervisorAgent().run({
         'log_path': str(log_path), 'profile_path': str(profile_path) if profile_path else None,
         'system_id': str(system_id).strip().upper(), 'domain': domain,
         'bias_estimate': bias_estimate, 'use_llm': use_llm,
     })
+
+
+def run_refinement(system_id, system_name, register, profile_fields, cleaning_report, request):
+    """Repeat an assessment from its stored register values with other profile answers. No log is needed."""
+    supervisor = SupervisorAgent()
+    supervisor.agents = [AssessmentAgent()]
+    return supervisor.run({
+        'system_id': system_id, 'system_name': system_name, 'domain': profile_fields['domain']['value'],
+        'register': register, 'profile_fields': profile_fields, 'cleaning_report': cleaning_report,
+        'request': request, 'use_llm': False})
 
 
 def list_systems(log_path):
@@ -214,5 +270,6 @@ def save_assessment(result, loginid='log-agent', user_name='Log assessment', **e
         ml_risk_tier=result.get('ml_risk_tier', ''), ml_probabilities=result.get('ml_probabilities'),
         agent_trace=result['agent_trace'], needs_input=result['needs_input'],
         baseline_formula_tier=result['baseline_formula_tier'], data_quality=data_quality,
-        slider_basis=result['slider_basis'], source_line_count=data_quality['lines_read'], **result['sliders'])
+        slider_basis=result['slider_basis'], profile_values=result['profile_fields'],
+        register_values=result['register'], source_line_count=data_quality['lines_read'], **result['sliders'])
     return AgenticRiskAssessment.objects.create(**{**fields, **extra})
