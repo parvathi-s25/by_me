@@ -241,7 +241,7 @@ register values and are saved as a second, linked report.
 
 One system opens its report; several systems open a batch summary. If the log is not good enough, the page explains why and
 nothing is saved. The uploaded file is never kept: only its name, SHA-256, line count and the results are stored.
-A 24.5 MB log takes about 30 seconds.
+A 24.5 MB log with 5 systems takes about a minute.
 
 The old 7-slider form is no longer linked, but a POST with its fields to the same URL still works.
 
