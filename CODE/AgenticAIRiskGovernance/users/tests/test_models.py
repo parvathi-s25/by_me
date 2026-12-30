@@ -69,7 +69,8 @@ class ModelTests(OfflineTestCase):
         self.assertEqual(items, explain.explain(SLIDERS, 'finance'))
 
     def test_shap_fallbacks(self):
-        with mock.patch.object(explain, '_gradient_values', side_effect=RuntimeError):
+        with self.assertLogs('ml.explain', 'WARNING'), \
+                mock.patch.object(explain, '_gradient_values', side_effect=RuntimeError):
             self.assertIn('KernelExplainer', explain.explain(SLIDERS, 'finance')[0]['method'])
             with mock.patch.object(explain, '_kernel_values', side_effect=RuntimeError):
                 self.assertEqual(explain.explain(SLIDERS, 'finance')[0]['method'], 'shap: TreeExplainer(RandomForest)')

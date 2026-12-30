@@ -6,11 +6,13 @@ The implementation is inside the `users` app and provides:
 
 - Agentic AI risk classification
 - Policy/rule-based compliance checking
-- SHAP-style explainability output
+- SHAP explanations for log assessments, value x weight drivers for form assessments
 - LangGraph workflow orchestration
 - Optional Groq-backed Agentic AI governance summary
 - Saved user governance reports
 - Admin-side report review
+- Log-based assessment by rule-based agents (`assess_logs`)
+- Random Forest + tabular ResNet risk-tier ensemble, trained on synthetic data
 - Application logs for user, admin, DSS, LangGraph, and Groq events
 
 ## Project Structure
@@ -20,6 +22,12 @@ AgenticAIRiskGovernance/
 ├── AgenticAIRiskGovernance/     # Django project settings and URLs
 ├── admins/                      # Admin app
 ├── users/                       # User app and Agentic AI DSS implementation
+│   ├── governance/              # Rules, EU AI Act class, log pipeline, sliders, agents
+│   ├── management/commands/     # train_models, assess_logs
+│   └── tests/
+├── ml/                          # Models, SHAP, trained artifacts
+├── config/                      # Favourable actions for the bias measurement
+├── datasets/                    # Synthetic datasets (not in git)
 ├── assets/
 │   ├── static/                  # CSS, JS, images
 │   └── templates/               # Django templates
@@ -67,6 +75,7 @@ Activate the virtual environment:
 Install packages:
 
 ```powershell
+pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -r requirements.txt
 ```
 
@@ -98,24 +107,59 @@ http://127.0.0.1:8000/
 
 The LangGraph workflow can call Groq through `langchain-groq`.
 
-Set the `GROQ_API_KEY` environment variable, or create this file (it is ignored by git, never commit it):
+The key is looked up in this order; the first one found is used:
 
-```text
-AgenticAIRiskGovernance/local_settings.py
-```
+1. the `GROQ_API_KEY` environment variable
+2. a `.env` file next to `manage.py` (copy `.env.example`)
+3. `AgenticAIRiskGovernance/local_settings.py`
+4. none: the local summary is used
 
-```python
-GROQ_API_KEY = 'your_groq_key_here'
-GROQ_MODEL = 'llama-3.1-8b-instant'
-```
-
-The code also accepts this spelling:
-
-```python
-GROG_API_KEY = 'your_groq_key_here'
-```
+`.env` and `local_settings.py` are ignored by git. Never commit a key.
 
 If no Groq key is configured, the app still works. It produces a deterministic local governance summary from the rule engine.
+
+## Models, Log Assessment And Tests
+
+Train the models (about 2 minutes on a CPU; needs `datasets/`). Trained artifacts are already in `ml/artifacts/`:
+
+```powershell
+python manage.py train_models
+```
+
+Assess one system, or all systems, from a raw log:
+
+```powershell
+$d = "datasets\EU_AI_Act_Governance_Datasets\Finance"
+python manage.py assess_logs --log "$d\Finance_01_Raw_Logs.log" --profile "$d\Finance_04b_System_Profile.csv" --system BCU-AI-001 --domain finance --no-llm
+```
+
+| Option | Effect |
+|---|---|
+| `--system all` | assess every system in the log |
+| `--save` | store the results; they appear under Risk Reports for the admin |
+| `--loginid NAME` | owner of the saved results (default `log-agent`) |
+| `--no-llm` | never call Groq |
+| `--bias-estimate N` or `domain-median` | value used when bias cannot be measured (default 40) |
+
+A run ends as `completed`, `needs_input` (results exist, but some inputs are estimated or missing) or `stopped`
+(fewer than 100 decisions, or more than 10% missing or invalid confidence values).
+
+Run the tests (about 1 minute). They never call Groq; tests that need `datasets/` are skipped without it:
+
+```powershell
+python manage.py test
+```
+
+### What is real and what is not
+
+| Part | Form (7 sliders) | `assess_logs` (11 sliders) |
+|---|---|---|
+| Risk tier | weighted formula | Random Forest + ResNet ensemble; the formula result is kept as a baseline |
+| Explanation | value x weight, not SHAP | SHAP |
+| Rules | 6 of 10 can fire | all 10 |
+| EU AI Act class | not assessed | from the system profile |
+
+All datasets are synthetic. See [METHODOLOGY.md](METHODOLOGY.md) for formulas, metrics and limitations.
 
 ## Logging
 
@@ -215,13 +259,19 @@ This page shows the encoded regulatory rules used by the compliance function.
 Current rules:
 
 ```text
-EU-AI-HIGH-AUTONOMY
-TRANSPARENCY-LOW
-SENSITIVE-DATA
-BIAS-EXPOSURE
-SAFETY-CRITICAL
-TEMPORAL-DRIFT
+EUAIA-ART14-HUMAN-OVERSIGHT
+EUAIA-ART13-TRANSPARENCY
+EUAIA-ART10-DATA-GOVERNANCE
+EUAIA-ART10-BIAS
+EUAIA-ART9-RISK-MANAGEMENT
+EUAIA-ART72-MONITORING
+EUAIA-ART11-DOCUMENTATION
+EUAIA-ART12-RECORD-KEEPING
+EUAIA-ART15-ROBUSTNESS
+EUAIA-ART27-FRIA
 ```
+
+The last four need the four new sliders. The form does not have them yet, so they never fire for form assessments.
 
 It also shows the latest compliance result for the logged-in user.
 
@@ -390,7 +440,7 @@ Risk Tier: Unacceptable
 Risk Score: 76.8
 Violation Probability: 54.98%
 Compliance Status: Critical violation risk
-Triggered Rules: SENSITIVE-DATA, SAFETY-CRITICAL
+Triggered Rules: EUAIA-ART10-DATA-GOVERNANCE, EUAIA-ART9-RISK-MANAGEMENT
 Top Explainability Drivers: Domain Weight, Autonomy Level, Data Sensitivity
 ```
 
@@ -425,7 +475,7 @@ Risk Tier: Unacceptable
 Risk Score: 78.85
 Violation Probability: 89.09%
 Compliance Status: Critical violation risk
-Triggered Rules: EU-AI-HIGH-AUTONOMY, TRANSPARENCY-LOW, SENSITIVE-DATA, BIAS-EXPOSURE
+Triggered Rules: EUAIA-ART14-HUMAN-OVERSIGHT, EUAIA-ART13-TRANSPARENCY, EUAIA-ART10-DATA-GOVERNANCE, EUAIA-ART10-BIAS
 Top Explainability Drivers: Autonomy Level, Domain Weight, Human Oversight Gap
 ```
 
@@ -460,7 +510,7 @@ Risk Tier: Unacceptable
 Risk Score: 90.05
 Violation Probability: 90.02%
 Compliance Status: Critical violation risk
-Triggered Rules: EU-AI-HIGH-AUTONOMY, TRANSPARENCY-LOW, SAFETY-CRITICAL, TEMPORAL-DRIFT
+Triggered Rules: EUAIA-ART14-HUMAN-OVERSIGHT, EUAIA-ART13-TRANSPARENCY, EUAIA-ART9-RISK-MANAGEMENT, EUAIA-ART72-MONITORING
 Top Explainability Drivers: Autonomy Level, Domain Weight, Safety Impact
 ```
 
@@ -513,7 +563,7 @@ Triggered Rules
 ## Notes
 
 - This is a DSS implementation of the paper concept, not a certified regulatory tool.
-- The Random Forest/LSTM part from the paper is represented as a deterministic scoring model for this Django implementation.
-- SHAP is represented as feature contribution/explainability drivers for browser display.
+- Form assessments still use the deterministic scoring model and value x weight drivers. Log assessments use trained models and SHAP. The paper's LSTM is not implemented; a tabular ResNet is used instead.
+- The percentage is a conformity gap (readiness), not a legal violation. The page label "Violation Probability" stays until the UI phase.
 - Groq is used only for the final natural-language governance explanation.
 - Without Groq, the local rule-based explanation is used automatically.

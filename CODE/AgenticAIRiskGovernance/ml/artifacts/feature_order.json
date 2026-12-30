@@ -1,0 +1,16 @@
+[
+  "autonomy_level",
+  "human_oversight",
+  "data_sensitivity",
+  "transparency_level",
+  "temporal_adaptivity",
+  "bias_exposure",
+  "safety_impact",
+  "logging_traceability",
+  "robustness_security",
+  "documentation_completeness",
+  "impact_assessment_coverage",
+  "domain_healthcare",
+  "domain_finance",
+  "domain_autonomous"
+]

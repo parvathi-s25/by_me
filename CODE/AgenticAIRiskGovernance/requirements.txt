@@ -6,7 +6,8 @@ langgraph
 langchain-groq
 pandas
 numpy
-scikit-learn
+# pinned: the saved Random Forest only loads reliably with the version that trained it
+scikit-learn==1.9.1
 shap
 joblib
 python-dotenv

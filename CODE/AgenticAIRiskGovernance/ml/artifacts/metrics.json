@@ -1,0 +1,154 @@
+{
+  "note": "All data is synthetic. The labels come from a formula written for this project, with about 6% of labels deliberately shifted by one tier. These metrics show how well the models recover that formula, not how valid they are for real organisations.",
+  "quick_mode": false,
+  "seed": 42,
+  "target": "risk_tier",
+  "tiers": [
+    "minimal",
+    "limited",
+    "high",
+    "unacceptable"
+  ],
+  "rows": {
+    "train": 10500,
+    "validation": 2250,
+    "test": 2250
+  },
+  "test_tier_counts": [
+    316,
+    768,
+    802,
+    364
+  ],
+  "confusion_matrix_layout": "rows = true tier, columns = predicted tier",
+  "majority_baseline": {
+    "accuracy": 0.3564,
+    "macro_f1": 0.1314,
+    "confusion_matrix": [
+      [
+        0,
+        0,
+        316,
+        0
+      ],
+      [
+        0,
+        0,
+        768,
+        0
+      ],
+      [
+        0,
+        0,
+        802,
+        0
+      ],
+      [
+        0,
+        0,
+        364,
+        0
+      ]
+    ]
+  },
+  "random_forest": {
+    "accuracy": 0.7342,
+    "macro_f1": 0.7212,
+    "confusion_matrix": [
+      [
+        176,
+        137,
+        3,
+        0
+      ],
+      [
+        27,
+        588,
+        152,
+        1
+      ],
+      [
+        1,
+        107,
+        670,
+        24
+      ],
+      [
+        1,
+        12,
+        133,
+        218
+      ]
+    ],
+    "best_params": {
+      "max_depth": 16,
+      "max_features": 0.5,
+      "min_samples_leaf": 2,
+      "n_estimators": 200
+    },
+    "cv_macro_f1": 0.7121
+  },
+  "resnet": {
+    "accuracy": 0.8587,
+    "macro_f1": 0.8585,
+    "confusion_matrix": [
+      [
+        255,
+        59,
+        2,
+        0
+      ],
+      [
+        18,
+        654,
+        94,
+        2
+      ],
+      [
+        1,
+        46,
+        733,
+        22
+      ],
+      [
+        2,
+        7,
+        65,
+        290
+      ]
+    ],
+    "best_epoch": 23,
+    "epochs_run": 35,
+    "validation_loss": 0.4466
+  },
+  "ensemble": {
+    "accuracy": 0.844,
+    "macro_f1": 0.8423,
+    "confusion_matrix": [
+      [
+        246,
+        68,
+        2,
+        0
+      ],
+      [
+        19,
+        644,
+        104,
+        1
+      ],
+      [
+        1,
+        49,
+        734,
+        18
+      ],
+      [
+        2,
+        8,
+        79,
+        275
+      ]
+    ]
+  }
+}
