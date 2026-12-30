@@ -102,3 +102,57 @@ def evaluate_rules(values):
     fired = [dict(rule) for rule in RULES if _CONDITIONS[rule['code']](sliders)]
     z = BIAS_TERM + sum(rule['weight'] for rule in fired)
     return fired, round(100 / (1 + math.exp(-z)), 2)
+
+# Presentation data for the pages and the PDF. It never influences the evaluation above;
+# test_ui checks that each condition_text agrees with the condition that is actually evaluated.
+RULE_DETAILS = {
+    'EUAIA-ART9-RISK-MANAGEMENT': {
+        'title': 'Risk management system', 'indicator': ['safety_impact'], 'severity': 'high',
+        'condition_text': 'safety_impact >= 70', 'fires_when': 'Safety impact is 70 or higher',
+        'meaning': 'A system that can harm people needs a documented process that finds, reduces and keeps '
+                   'reviewing its risks.'},
+    'EUAIA-ART14-HUMAN-OVERSIGHT': {
+        'title': 'Human oversight', 'indicator': ['autonomy_level', 'human_oversight'], 'severity': 'high',
+        'condition_text': 'autonomy_level >= 70 and human_oversight < 50',
+        'fires_when': 'Autonomy is 70 or higher while human oversight is below 50',
+        'meaning': 'People must be able to follow, question and stop a system that mostly acts on its own.'},
+    'EUAIA-ART10-BIAS': {
+        'title': 'Bias in data and outcomes', 'indicator': ['bias_exposure'], 'severity': 'medium',
+        'condition_text': 'bias_exposure >= 60', 'fires_when': 'Bias exposure is 60 or higher',
+        'meaning': 'Groups of people receive clearly different outcomes. The cause should be found and corrected.'},
+    'EUAIA-ART13-TRANSPARENCY': {
+        'title': 'Transparency', 'indicator': ['transparency_level'], 'severity': 'medium',
+        'condition_text': 'transparency_level < 45', 'fires_when': 'Transparency is below 45',
+        'meaning': 'Too few decisions come with an explanation, so users cannot interpret the output properly.'},
+    'EUAIA-ART10-DATA-GOVERNANCE': {
+        'title': 'Data governance', 'indicator': ['data_sensitivity'], 'severity': 'lower',
+        'condition_text': 'data_sensitivity >= 70', 'fires_when': 'Data sensitivity is 70 or higher',
+        'meaning': 'The system mostly handles sensitive data, so data quality and handling need stronger controls.'},
+    'EUAIA-ART72-MONITORING': {
+        'title': 'Post-market monitoring', 'indicator': ['temporal_adaptivity'], 'severity': 'lower',
+        'condition_text': 'temporal_adaptivity >= 65', 'fires_when': 'Temporal adaptivity is 65 or higher',
+        'meaning': 'The model changes often or its confidence drifts, so it has to be watched after release.'},
+    'EUAIA-ART11-DOCUMENTATION': {
+        'title': 'Technical documentation', 'indicator': ['documentation_completeness'], 'severity': 'lower',
+        'condition_text': 'documentation_completeness <= 40', 'fires_when': 'Documentation completeness is 40 or lower',
+        'meaning': 'Most of the documents needed to show conformity are missing.'},
+    'EUAIA-ART12-RECORD-KEEPING': {
+        'title': 'Record-keeping', 'indicator': ['logging_traceability'], 'severity': 'lower',
+        'condition_text': 'logging_traceability <= 40', 'fires_when': 'Logging and traceability is 40 or lower',
+        'meaning': 'Log entries are too incomplete to reconstruct what the system did.'},
+    'EUAIA-ART15-ROBUSTNESS': {
+        'title': 'Accuracy, robustness and cybersecurity', 'indicator': ['robustness_security'], 'severity': 'medium',
+        'condition_text': 'robustness_security <= 40', 'fires_when': 'Robustness and security is 40 or lower',
+        'meaning': 'Incidents, unstable confidence or missing security controls make the system unreliable.'},
+    'EUAIA-ART27-FRIA': {
+        'title': 'Fundamental rights impact assessment', 'indicator': ['impact_assessment_coverage'],
+        'severity': 'lower', 'condition_text': 'impact_assessment_coverage <= 40',
+        'fires_when': 'Impact assessment coverage is 40 or lower',
+        'meaning': 'The effect on people\'s fundamental rights has not been assessed yet.'},
+}
+
+
+def rule_catalogue():
+    """All rules with their presentation data, ordered as they are evaluated."""
+    return [{**rule, **RULE_DETAILS[rule['code']], 'article_label': rule['article'],
+             'article_number': rule['article'].split()[-1]} for rule in RULES]

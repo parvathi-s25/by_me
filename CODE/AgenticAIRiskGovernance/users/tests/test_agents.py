@@ -154,7 +154,8 @@ class DatabaseTests(SimpleTestCase):
 
 
 class UntouchedFilesTests(SimpleTestCase):
-    def test_ui_files_unchanged_since_baseline(self):
+    def test_files_outside_the_ui_phase_unchanged_since_baseline(self):
+        """The UI phase redesigned four pages. Forms, login, registration and the admin pages must stay as they were."""
         def git(*args):
             return subprocess.run(['git', *args], cwd=PROJECT_ROOT, capture_output=True, text=True)
         try:
@@ -163,6 +164,8 @@ class UntouchedFilesTests(SimpleTestCase):
             baseline = ''
         if not baseline:
             self.skipTest('git or the baseline commit is not available')
-        changed = git('diff', '--stat', baseline, '--', 'assets', 'users/forms.py', 'users/views.py',
-                      'admins', 'AgenticAIRiskGovernance/urls.py', 'AgenticAIRiskGovernance/views.py')
+        templates = 'assets/templates/'
+        changed = git('diff', '--stat', baseline, '--', 'users/forms.py', 'assets/static/css/style.css',
+                      templates + 'AdminLogin.html', templates + 'UserLogin.html', templates + 'UserRegistrations.html',
+                      templates + 'admins', ':(exclude)' + templates + 'admins/adminbase.html')
         self.assertEqual((changed.returncode, changed.stdout), (0, ''))

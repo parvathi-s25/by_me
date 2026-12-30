@@ -1,61 +1,48 @@
 {% extends 'users/userbase.html' %}
+{% load static %}
 {% block contents %}
-<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
-    <div class="container">
-        <h2 class="fw-bold text-primary">Policy Compliance Rules</h2>
-        <p class="text-muted">Encoded regulatory checks used by the DSS compliance function.</p>
+<main class="gv gv-page">
+<div class="container">
+    <header class="gv-page-head">
+        <h1>Compliance rules</h1>
+        <p class="gv-lead">{{ rules|length }} checks based on the EU AI Act. Together they give the conformity gap.</p>
+    </header>
+    <ol class="gv-explain">
+        <li><i class="fa-solid fa-bell" aria-hidden="true"></i><div><b>Rules fire</b><span>when an indicator crosses its limit</span></div></li>
+        <li><i class="fa-solid fa-plus" aria-hidden="true"></i><div><b>Weights add up</b><span>heavier rules count more</span></div></li>
+        <li><i class="fa-solid fa-gauge" aria-hidden="true"></i><div><b>Conformity gap %</b><span>a sigmoid turns the sum into a percentage</span></div></li>
+    </ol>
+    <p class="gv-small"><i class="fa-regular fa-calendar" aria-hidden="true"></i> High-risk obligations apply from 2 Dec 2027 (Annex III) and 2 Aug 2028 (Annex I), so the gap shows readiness. Limits and weights are assumptions of this project, not numbers from the Act.</p>
 
-        <div class="row g-4">
-            <div class="col-lg-7">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body">
-                        <table class="table table-hover align-middle">
-                            <thead class="table-primary">
-                                <tr><th>Rule Code</th><th>Weight</th><th>Policy Meaning</th></tr>
-                            </thead>
-                            <tbody>
-                            {% for rule in rules %}
-                                <tr>
-                                    <td class="fw-semibold">{{ rule.code }}</td>
-                                    <td>{{ rule.weight }}</td>
-                                    <td>{{ rule.text }}</td>
-                                </tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-5">
-                <div class="card border-0 shadow-lg">
-                    <div class="card-body p-4">
-                        <h4 class="fw-bold">Latest Compliance Result</h4>
-                        {% if latest %}
-                            <p class="mb-1"><strong>System:</strong> {{ latest.assessment.system_name }}</p>
-                            <p class="mb-1"><strong>Risk Tier:</strong> {{ latest.assessment.risk_tier|title }}</p>
-                            <p class="mb-1"><strong>Violation Probability:</strong> {{ latest.assessment.violation_probability|floatformat:1 }}%</p>
-                            <div class="alert alert-primary mt-3">{{ latest.assessment.compliance_status }}</div>
-
-                            <h5 class="mt-4">Triggered Rules</h5>
-                            {% if latest.triggered_rules %}
-                                {% for rule in latest.triggered_rules %}
-                                    <div class="border rounded p-3 mb-2 bg-light">
-                                        <strong>{{ rule.code }}</strong><br>
-                                        {{ rule.text }}
-                                    </div>
-                                {% endfor %}
-                            {% else %}
-                                <p class="text-muted">No major policy rule was triggered.</p>
-                            {% endif %}
-                        {% else %}
-                            <p class="text-muted">No assessment has been completed yet.</p>
-                            <a href="{% url 'AgenticRiskAssessment' %}" class="btn btn-primary">Run Assessment</a>
-                        {% endif %}
-                    </div>
-                </div>
-            </div>
+    <section class="gv-card gv-latest" aria-labelledby="latest">
+        <h2 id="latest">Latest compliance result</h2>
+        {% if latest %}
+        <div class="gv-latest-row">
+            <div><b>{{ latest.assessment.system_name }}</b>{% if latest.legacy %} <span class="gv-chip gv-amber">Legacy assessment</span>{% endif %}<br><span class="gv-chip gv-{{ latest.status.colour }}">{{ latest.status.label }}</span></div>
+            <dl class="gv-facts"><div><dt>Risk tier</dt><dd class="gv-text-{{ latest.tier_colour }}">{{ latest.assessment.risk_tier|title }}</dd></div><div><dt>Conformity gap</dt><dd class="gv-text-{{ latest.gap_colour }}">{{ latest.assessment.violation_probability|floatformat:1 }}%</dd></div><div><dt>Rules fired</dt><dd>{{ latest.fired|length }} of {{ latest.rule_total }}</dd></div></dl>
+            <a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReportDetail' latest.assessment.pk %}">Open report</a>
         </div>
+        <p class="gv-chips mb-0">{% for rule in latest.fired %}<span class="gv-chip gv-mono">{{ rule.code }}</span>{% empty %}No rule fired.{% endfor %}</p>
+        {% else %}<p>No assessment has been completed yet.</p><a class="gv-btn gv-btn-primary" href="{% url 'AgenticRiskAssessment' %}">Start assessment</a>{% endif %}
+    </section>
+
+    <div class="gv-filter" role="group" aria-label="Filter rules by article">
+        <button type="button" class="on" data-article="all" aria-pressed="true">All</button>{% for article in articles %}<button type="button" data-article="{{ article }}" aria-pressed="false">Art. {{ article }}</button>{% endfor %}
     </div>
-</section>
+    <p class="gv-legend"><span><i class="gv-fill-red"></i>High weight (1.20 or more)</span><span><i class="gv-fill-orange"></i>Medium (0.95 to 1.19)</span><span><i class="gv-fill-blue"></i>Lower (below 0.95)</span></p>
+    <div class="gv-grid gv-grid-3" id="rules">
+        {% for rule in rules %}
+        <article class="gv-card gv-lift gv-rule" data-article="{{ rule.article_number }}">
+            <div class="gv-rule-top"><span class="gv-article">{{ rule.article_label }}</span><span class="gv-dot gv-fill-{% if rule.severity == 'high' %}red{% elif rule.severity == 'medium' %}orange{% else %}blue{% endif %}" title="{{ rule.severity|title }} weight"></span></div>
+            <h2>{{ rule.title }}</h2><code>{{ rule.code }}</code>
+            <p>{{ rule.meaning }}</p>
+            <div class="gv-when"><b>Fires when</b><span>{{ rule.fires_when }}</span><code>{{ rule.condition_text }}</code></div>
+            <p class="gv-chips"><span class="gv-small">Reads</span>{% for name in rule.indicator %}<span class="gv-chip">{{ name }}</span>{% endfor %}</p>
+            <div class="gv-weight"><span>Weight</span><div class="gv-track"><span class="gv-fill-{% if rule.severity == 'high' %}red{% elif rule.severity == 'medium' %}orange{% else %}blue{% endif %}" style="width:{{ rule.weight_percent }}%"></span></div><b>{{ rule.weight|floatformat:2 }}</b></div>
+        </article>
+        {% endfor %}
+    </div>
+</div>
+</main>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/rules.js' %}"></script>{% endblock %}

@@ -1,0 +1,85 @@
+<main class="gv">
+<section class="gv-hero">
+    <div class="container gv-hero-grid">
+        <div>
+            <p class="gv-eyebrow">EU AI Act readiness</p>
+            <h1>Agentic AI Risk Governance</h1>
+            <p class="gv-hero-sub">A policy-driven framework aligned with the EU AI Act</p>
+            <p class="gv-hero-text">Upload an AI system's decision logs. Governance agents clean them, measure them against the EU AI Act, and explain the result.</p>
+            <div class="gv-actions">
+                <a class="gv-btn gv-btn-primary" href="{% if request.session.loginid %}{% url 'AgenticRiskAssessment' %}{% else %}{% url 'UserLogin' %}{% endif %}"><i class="fa-solid fa-play" aria-hidden="true"></i>Start assessment</a>
+                <a class="gv-btn gv-btn-glass" href="{% url 'ComplianceRules' %}">View compliance rules</a>
+                <a class="gv-btn gv-btn-glass" href="#abstract">Read Abstract</a>
+            </div>
+        </div>
+        <div class="gv-highlights">
+            <h2>Highlights</h2>
+            <ul>
+                <li><i class="fa-solid fa-file-lines" aria-hidden="true"></i>Log-driven assessment</li>
+                <li><i class="fa-solid fa-gauge-high" aria-hidden="true"></i>11 governance indicators</li>
+                <li><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>10 EU AI Act rules with article numbers</li>
+                <li><i class="fa-solid fa-diagram-project" aria-hidden="true"></i>Random Forest + ResNet ensemble</li>
+                <li><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Real SHAP explanations</li>
+                <li><i class="fa-solid fa-list-check" aria-hidden="true"></i>Multi-agent pipeline with an audit trail</li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+<section class="gv-section container">
+    <h2>How it works</h2>
+    <ol class="gv-flow">
+        <li><i class="fa-solid fa-upload" aria-hidden="true"></i><strong>Upload logs</strong><span>A plain text log of the system's decisions</span></li>
+        <li><i class="fa-solid fa-broom" aria-hidden="true"></i><strong>Clean and check</strong><span>Repairs are counted, bad logs are refused</span></li>
+        <li><i class="fa-solid fa-table-list" aria-hidden="true"></i><strong>Build the register</strong><span>Rates of automation, review and incidents</span></li>
+        <li><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><strong>Score 11 indicators</strong><span>Each from 0 to 100, with its source</span></li>
+        <li><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><strong>Apply rules and models</strong><span>10 rules, the class and the risk tier</span></li>
+        <li><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><strong>Explain and report</strong><span>Drivers, agent trail and a PDF</span></li>
+    </ol>
+</section>
+
+<section class="gv-band">
+    <div class="container gv-section">
+        <h2>Meet the agents</h2>
+        <p class="gv-lead">Rule-based software agents. Every decision they take is recorded with its reason.</p>
+        <div class="gv-grid gv-grid-agents">
+            <article class="gv-card gv-lift"><i class="fa-solid fa-sitemap gv-icon" aria-hidden="true"></i><h3>Supervisor</h3><p>Runs all steps in order and retries a failed step once.</p><p class="gv-decides"><b>Decides:</b> continue, ask or stop</p></article>
+            <article class="gv-card gv-lift"><i class="fa-solid fa-broom gv-icon" aria-hidden="true"></i><h3>Data Quality</h3><p>Cleans the log and counts every repair.</p><p class="gv-decides"><b>Decides:</b> is the log good enough?</p></article>
+            <article class="gv-card gv-lift"><i class="fa-solid fa-gauge-high gv-icon" aria-hidden="true"></i><h3>Assessment</h3><p>Turns the log and your checklist into 11 indicators.</p><p class="gv-decides"><b>Decides:</b> what is measured, what is estimated</p></article>
+            <article class="gv-card gv-lift"><i class="fa-solid fa-scale-balanced gv-icon" aria-hidden="true"></i><h3>Compliance</h3><p>Applies the rules, the EU AI Act class and the model.</p><p class="gv-decides"><b>Decides:</b> rules fired, class, tier and status</p></article>
+            <article class="gv-card gv-lift"><i class="fa-solid fa-comment-dots gv-icon" aria-hidden="true"></i><h3>Explainer</h3><p>Writes the result as a short, readable summary.</p><p class="gv-decides"><b>Decides:</b> wording only, never a number</p></article>
+        </div>
+    </div>
+</section>
+
+<section class="gv-section container">
+    <h2>What you get</h2>
+    <div class="gv-grid gv-grid-3">
+        <div class="gv-get"><i class="fa-solid fa-landmark" aria-hidden="true"></i><div><h3>EU AI Act class</h3><p>With its legal basis and start date</p></div></div>
+        <div class="gv-get"><i class="fa-solid fa-layer-group" aria-hidden="true"></i><div><h3>Risk tier</h3><p>From minimal to unacceptable, with probabilities</p></div></div>
+        <div class="gv-get"><i class="fa-solid fa-gauge" aria-hidden="true"></i><div><h3>Conformity gap</h3><p>Readiness against the 10 rules, in percent</p></div></div>
+        <div class="gv-get"><i class="fa-solid fa-chart-simple" aria-hidden="true"></i><div><h3>SHAP drivers</h3><p>What pushed the model to its answer</p></div></div>
+        <div class="gv-get"><i class="fa-solid fa-timeline" aria-hidden="true"></i><div><h3>Agent trail</h3><p>Each step, decision and reason</p></div></div>
+        <div class="gv-get"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i><div><h3>PDF report</h3><p>The full result, ready to share</p></div></div>
+    </div>
+</section>
+
+<section class="gv-band">
+    <div class="container gv-section">
+        <h2>Measured performance</h2>
+        <div class="gv-grid gv-grid-4">
+            {% for metric in metrics %}<div class="gv-card gv-metric"><strong>{{ metric.value }}</strong><span>{{ metric.label }}</span></div>{% endfor %}
+        </div>
+        <p class="gv-counts">{% for count in counts %}<span><b>{{ count.value }}</b> {{ count.label }}</span>{% endfor %}</p>
+        <p class="gv-note">Measured on synthetic test data; shows how well the models learn the labelling formula, not real-world accuracy.</p>
+    </div>
+</section>
+
+<section id="abstract" class="gv-section container">
+    <div class="gv-card gv-abstract">
+        <h2>Abstract</h2>
+        <p>Agentic AI systems make and adapt decisions with little human involvement, which makes regulatory compliance and risk management harder. This framework assesses such systems from their own decision logs. Rule-based agents clean the log, derive eleven governance indicators, apply ten rules based on the EU AI Act and determine the system's regulatory class. A Random Forest and a tabular ResNet estimate the risk tier, and SHAP values show what influenced that estimate. The result is a traceable, repeatable report for finance, healthcare and autonomous systems.</p>
+    </div>
+    <div class="gv-callout gv-callout-info gv-responsible"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><p><b>Responsible use.</b> All demo data is synthetic. Class assignments, thresholds and weights are assumptions that experts must review. This is not legal advice.</p></div>
+</section>
+</main>

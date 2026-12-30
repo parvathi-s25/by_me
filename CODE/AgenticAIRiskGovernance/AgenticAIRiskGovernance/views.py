@@ -1,9 +1,11 @@
 from django.shortcuts import render
 from users.forms import UserRegistrationForm
+from users.governance.presentation import home_context
 
 
 def index(request):
-    return render(request, 'index.html', {})
+    template = 'users/UserHomePage.html' if request.session.get('loginid') else 'index.html'
+    return render(request, template, home_context())
 
 def AdminLogin(request):
     return render(request, 'AdminLogin.html', {})

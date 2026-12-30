@@ -1,0 +1,24 @@
+{% with here=request.resolver_match.url_name %}
+<nav class="navbar navbar-expand-lg navbar-dark sticky-top gv-nav" aria-label="Main navigation">
+    <div class="container">
+        <a class="navbar-brand" href="{% url 'index' %}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> Agentic AI <span>Governance</span></a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#nav" aria-controls="nav" aria-expanded="false" aria-label="Toggle navigation"><span class="navbar-toggler-icon"></span></button>
+        <div class="collapse navbar-collapse" id="nav">
+            <ul class="navbar-nav ms-auto">
+                {% if user_nav %}
+                <li class="nav-item"><a class="nav-link{% if here == 'UserHome' or here == 'index' or here == 'UserLoginCheck' %} active{% endif %}" href="{% url 'UserHome' %}">Home</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'AgenticRiskAssessment' %} active{% endif %}" href="{% url 'AgenticRiskAssessment' %}">Risk Assessment</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'ComplianceRules' %} active{% endif %}" href="{% url 'ComplianceRules' %}">Compliance Rules</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'GovernanceReports' or here == 'GovernanceReportDetail' or here == 'AssessmentBatch' %} active{% endif %}" href="{% url 'GovernanceReports' %}">Governance Reports</a></li>
+                {% if request.session.loginid %}<li class="nav-item"><a class="nav-link" href="{% url 'Logout' %}">Logout</a></li>{% else %}<li class="nav-item"><a class="nav-link" href="{% url 'UserLogin' %}">Login</a></li>{% endif %}
+                {% else %}
+                <li class="nav-item"><a class="nav-link{% if here == 'index' %} active{% endif %}" href="{% url 'index' %}">Home</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'UserLogin' %} active{% endif %}" href="{% url 'UserLogin' %}">User</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'AdminLogin' %} active{% endif %}" href="{% url 'AdminLogin' %}">Admin</a></li>
+                <li class="nav-item"><a class="nav-link{% if here == 'UserRegister' %} active{% endif %}" href="{% url 'UserRegister' %}">Register</a></li>
+                {% endif %}
+            </ul>
+        </div>
+    </div>
+</nav>
+{% endwith %}

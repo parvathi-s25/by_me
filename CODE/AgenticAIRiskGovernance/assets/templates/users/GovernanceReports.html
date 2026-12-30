@@ -20,9 +20,9 @@
                             <tr>
                                 <th>System</th>
                                 <th>Domain</th>
-                                <th>Risk Tier</th>
-                                <th>Risk Score</th>
-                                <th>Violation</th>
+                                <th>Risk tier</th>
+                                <th>EU AI Act class</th>
+                                <th>Conformity gap</th>
                                 <th>Created</th>
                                 <th>Action</th>
                             </tr>
@@ -33,7 +33,7 @@
                                 <td class="fw-semibold">{{ report.system_name }}</td>
                                 <td>{{ report.domain|title }}</td>
                                 <td><span class="badge bg-primary">{{ report.risk_tier|title }}</span></td>
-                                <td>{{ report.risk_score|floatformat:1 }}</td>
+                                <td>{{ report.eu_ai_act_class|default:"Not assessed" }}</td>
                                 <td>{{ report.violation_probability|floatformat:1 }}%</td>
                                 <td>{{ report.created_at|date:"d M Y H:i" }}</td>
                                 <td><a class="btn btn-sm btn-outline-primary" href="{% url 'GovernanceReportDetail' report.id %}">View</a></td>

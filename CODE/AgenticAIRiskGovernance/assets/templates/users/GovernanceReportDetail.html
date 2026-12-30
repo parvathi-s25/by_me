@@ -1,48 +1,113 @@
 {% extends 'users/userbase.html' %}
 {% block contents %}
-<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
-    <div class="container">
-        <a href="{% url 'GovernanceReports' %}" class="btn btn-outline-secondary mb-4">Back to Reports</a>
-        <div class="card border-0 shadow-lg">
-            <div class="card-body p-4">
-                <h2 class="fw-bold text-primary">{{ report.assessment.system_name }}</h2>
-                <p class="text-muted">{{ report.assessment.use_case }}</p>
-
-                <div class="row text-center my-4">
-                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.risk_tier|title }}</h3><p>Tier</p></div></div>
-                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.risk_score|floatformat:1 }}</h3><p>Score</p></div></div>
-                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.violation_probability|floatformat:1 }}%</h3><p>Violation</p></div></div>
-                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.domain|title }}</h3><p>Domain</p></div></div>
-                </div>
-
-                <div class="alert alert-primary"><strong>Status:</strong> {{ report.assessment.compliance_status }}</div>
-
-                <h4 class="mt-4">Agentic AI Output</h4>
-                <p>{{ report.assessment.agent_summary|linebreaksbr }}</p>
-
-                <div class="row mt-4">
-                    <div class="col-lg-6">
-                        <h5>Triggered Rules</h5>
-                        {% for rule in report.triggered_rules %}
-                            <div class="border rounded p-3 mb-2 bg-light"><strong>{{ rule.code }}</strong><br>{{ rule.text }}</div>
-                        {% empty %}
-                            <p class="text-muted">No major policy rule was triggered.</p>
-                        {% endfor %}
-                    </div>
-                    <div class="col-lg-6">
-                        <h5>Explainability Drivers</h5>
-                        <table class="table table-sm">
-                            <thead><tr><th>Feature</th><th>Value</th><th>Impact</th></tr></thead>
-                            <tbody>
-                            {% for item in report.shap_explanation %}
-                                <tr><td>{{ item.feature }}</td><td>{{ item.value }}</td><td>{{ item.impact }}</td></tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-            </div>
+{% with a=report.assessment %}
+<main class="gv gv-page">
+<div class="container">
+    <header class="gv-page-head">
+        <div class="gv-chips">
+            <span class="gv-chip"><i class="fa-solid fa-layer-group" aria-hidden="true"></i>{{ report.domain }}</span>
+            <span class="gv-chip"><i class="fa-regular fa-calendar" aria-hidden="true"></i>{{ a.created_at|date:"d M Y H:i" }} UTC</span>
+            {% if a.source_file_name %}<span class="gv-chip" title="SHA-256 {{ a.source_sha256 }}"><i class="fa-regular fa-file-lines" aria-hidden="true"></i>{{ a.source_file_name }}</span>{% endif %}
+            {% if report.legacy %}<span class="gv-chip gv-amber">Legacy assessment</span>{% endif %}
         </div>
+        <h1>{{ a.system_name }}</h1>
+        {% if a.use_case %}<p class="gv-lead">{{ a.use_case }}</p>{% endif %}
+    </header>
+
+    <div class="gv-status gv-status-{{ report.status.colour }}">
+        <i class="fa-solid {% if report.status.colour == 'green' %}fa-circle-check{% else %}fa-triangle-exclamation{% endif %}" aria-hidden="true"></i>
+        <div><strong>{{ report.status.label }}</strong><span>{{ report.status.advice }}</span></div>
     </div>
-</section>
+
+    <section class="gv-headline" aria-label="Key results">
+        {% if a.eu_ai_act_class %}
+        <div class="gv-card"><h2>EU AI Act class</h2><p class="gv-big gv-big-wrap">{{ a.eu_ai_act_class }}</p>{% if a.eu_legal_basis %}<p class="gv-small">{{ a.eu_legal_basis }}</p><p class="gv-small">{{ a.eu_applies_from }}</p>{% endif %}</div>
+        {% endif %}
+        <div class="gv-card"><h2>Risk tier ({% if a.ml_risk_tier %}model{% else %}formula{% endif %})</h2><p class="gv-big gv-text-{{ report.tier_colour }}">{{ a.risk_tier|title }}</p>
+            {% if report.probabilities %}
+            <div class="gv-stack" role="img" aria-label="Tier probabilities: {% for p in report.probabilities %}{{ p.tier }} {{ p.percent }}%{% if not forloop.last %}, {% endif %}{% endfor %}">{% for p in report.probabilities %}<span class="gv-fill-{{ p.colour }}" style="width:{{ p.percent }}%"></span>{% endfor %}</div>
+            <ul class="gv-stack-key">{% for p in report.probabilities %}<li><i class="gv-fill-{{ p.colour }}"></i>{{ p.tier|title }} {{ p.percent }}%</li>{% endfor %}</ul>
+            {% endif %}
+        </div>
+        <div class="gv-card gv-centre"><h2>Conformity gap</h2>
+            <svg class="gv-gauge gv-text-{{ report.gap_colour }}" viewBox="0 0 120 70" role="img" aria-label="Conformity gap {{ a.violation_probability|floatformat:1 }} percent"><path d="M10 62a50 50 0 0 1 100 0" pathLength="100" class="gv-gauge-track"/><path d="M10 62a50 50 0 0 1 100 0" pathLength="100" class="gv-gauge-value" stroke-dasharray="{{ report.gap_int }} 200"/><text x="60" y="60" text-anchor="middle">{{ a.violation_probability|floatformat:1 }}%</text></svg>
+            <p class="gv-small">Lower is better</p>
+        </div>
+        <div class="gv-card gv-centre"><h2>Rules fired</h2><p class="gv-big">{{ report.fired|length }} <small>of {{ report.rule_total }}</small></p><div class="gv-dots" aria-hidden="true">{% for r in report.fired %}<i class="on"></i>{% endfor %}{% for r in report.passed %}<i></i>{% endfor %}</div></div>
+    </section>
+    <p class="gv-baseline">Baseline formula: <b>{{ a.baseline_formula_tier|default:a.risk_tier|title }}</b>, score {{ a.risk_score|floatformat:1 }}
+        <span class="gv-tip" tabindex="0" aria-describedby="tier-tip"><i class="fa-solid fa-circle-info" aria-hidden="true"></i><span class="visually-hidden">What is the difference?</span><span role="tooltip" id="tier-tip">Tier = overall risk level from the model; conformity gap = readiness against the 10 rules. They measure different things.</span></span></p>
+
+    {% if report.warnings %}
+    <section class="gv-warnings" aria-label="Estimated or missing inputs">
+        {% for w in report.warnings %}<div class="gv-callout gv-callout-amber"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i><p><b>{{ w.label }}{% if w.value is not None %} (estimated: {{ w.value }}){% else %} (missing){% endif %}.</b> {{ w.reason }}</p></div>{% endfor %}
+    </section>
+    {% endif %}
+
+    <section class="gv-card"><h2><i class="fa-solid fa-comment-dots" aria-hidden="true"></i>Summary</h2><p class="mb-0 gv-break">{{ report.summary|linebreaksbr }}</p>{% if a.policy_context %}<p class="gv-small mt-3 mb-0"><b>Policy context:</b> {{ a.policy_context }}</p>{% endif %}</section>
+
+    <section class="gv-card"><h2><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i>Rules that fired</h2>
+        <div class="gv-grid gv-grid-2">
+        {% for rule in report.fired %}
+            <article class="gv-fired"><span class="gv-article">{{ rule.article_label }}</span><div><h3>{{ rule.title }}</h3><p>{{ rule.text }}</p><p class="gv-small gv-break"><code>{{ rule.code }}</code> weight {{ rule.weight }}</p></div></article>
+        {% empty %}<p class="mb-0">No rule fired.</p>{% endfor %}
+        </div>
+        <details class="gv-more"><summary>Rules passed ({{ report.passed|length }})</summary>
+            {% if report.legacy %}<p class="gv-small">The original form had 7 indicators, so the rules for Art. 11, 12, 15 and 27 were not checked.</p>{% endif %}
+            <ul class="gv-passed">{% for rule in report.passed %}<li><i class="fa-solid fa-check" aria-hidden="true"></i>{{ rule.article_label }} {{ rule.title }}</li>{% endfor %}</ul></details>
+    </section>
+
+    {% if report.drivers %}
+    <section class="gv-card"><h2><i class="fa-solid fa-chart-simple" aria-hidden="true"></i>Why this result (SHAP)</h2>
+        <p class="gv-legend"><span><i class="gv-fill-orange"></i>Speaks against "{{ report.driver_tier|title }}"</span><span><i class="gv-fill-blue"></i>Supports "{{ report.driver_tier|title }}"</span></p>
+        <div class="gv-shap">
+            {% for d in report.drivers %}
+            <div class="gv-shap-row"><span class="gv-shap-name">{{ d.feature }} <b>{{ d.value }}</b></span><span class="gv-shap-half left">{% if not d.supports %}<em>{{ d.contribution|stringformat:"+.3f" }}</em><i class="gv-fill-orange" style="width:{{ d.width }}%"></i>{% endif %}</span><span class="gv-shap-half right">{% if d.supports %}<i class="gv-fill-blue" style="width:{{ d.width }}%"></i><em>{{ d.contribution|stringformat:"+.3f" }}</em>{% endif %}</span></div>
+            {% endfor %}
+        </div>
+        <p class="gv-small mb-0">The 8 strongest influences on the probability of the predicted tier. A bar that supports "Minimal" points to lower risk. Method: {{ report.driver_method }}.</p>
+    </section>
+    {% elif report.legacy_drivers %}
+    <section class="gv-card"><h2><i class="fa-solid fa-table-list" aria-hidden="true"></i>Drivers: value x weight (legacy)</h2>
+        <div class="table-responsive"><table class="table table-sm mb-0"><thead><tr><th>Feature</th><th>Value</th><th>Impact</th></tr></thead><tbody>{% for item in report.legacy_drivers %}<tr><td>{{ item.feature }}</td><td>{{ item.value }}</td><td>{{ item.impact }}</td></tr>{% endfor %}</tbody></table></div>
+    </section>
+    {% endif %}
+
+    <section class="gv-card"><h2><i class="fa-solid fa-gauge-high" aria-hidden="true"></i>The {{ report.indicators|length }} indicators</h2>
+        <p class="gv-small">Orange: read by a rule that fired. For readiness indicators higher is better, for exposure indicators lower is better.</p>
+        <div class="gv-indicators">
+        {% for i in report.indicators %}
+            <div class="gv-indicator"><div class="gv-indicator-top"><span>{{ i.label }} <small>{{ i.meaning }}</small></span><b>{{ i.value }}</b></div><div class="gv-track"><span class="{% if i.flagged %}gv-fill-orange{% else %}gv-fill-blue{% endif %}" style="width:{{ i.value }}%"></span></div><span class="gv-basis gv-basis-{{ i.basis.kind }}">{{ i.basis.label }}</span></div>
+        {% endfor %}
+        </div>
+    </section>
+
+    {% if report.quality %}
+    <section class="gv-card"><h2><i class="fa-solid fa-broom" aria-hidden="true"></i>Data quality</h2>
+        <dl class="gv-facts"><div><dt>Lines read</dt><dd>{{ report.quality.lines_read }}</dd></div><div><dt>Decisions used</dt><dd>{{ report.quality.decisions }}</dd></div><div><dt>Overrides merged</dt><dd>{{ report.quality.overrides_merged }}</dd></div><div><dt>Model updates</dt><dd>{{ report.quality.model_updates }}</dd></div></dl>
+        <ul class="gv-repairs">{% for r in report.repairs %}<li{% if not r.count %} class="zero"{% endif %}><span>{{ r.label }}</span><b>{{ r.count }}</b></li>{% endfor %}</ul>
+    </section>
+    {% endif %}
+
+    {% if report.trace %}
+    <section class="gv-card"><h2><i class="fa-solid fa-timeline" aria-hidden="true"></i>Agent activity</h2>
+        {% if show_trace %}
+        <details open class="gv-trace"><summary>{{ report.trace|length }} steps, times in UTC</summary>
+        <ol class="gv-timeline">
+            {% for t in report.trace %}<li class="gv-line-{{ t.colour }}"><i class="fa-solid {{ t.icon }}" aria-hidden="true"></i><div><p class="gv-timeline-top"><b>{{ t.agent }}</b><span class="gv-chip gv-{{ t.colour }}">{{ t.decision }}</span><time>{{ t.time }}</time></p><p class="gv-small">{{ t.step }}{% if t.inputs %} &middot; {{ t.inputs }}{% endif %}</p><p class="gv-break mb-0">{{ t.reason }}</p></div></li>{% endfor %}
+        </ol></details>
+        {% if is_admin %}<a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReportTrace' a.pk %}"><i class="fa-solid fa-code" aria-hidden="true"></i>Download raw trace (JSON)</a>{% endif %}
+        {% else %}<p class="mb-0"><a href="{% url 'UserLogin' %}">Log in</a> to see what each agent decided and why.</p>{% endif %}
+    </section>
+    {% endif %}
+
+    <div class="gv-actions gv-actions-end">
+        <a class="gv-btn gv-btn-primary" href="{% url 'GovernanceReportPdf' a.pk %}"><i class="fa-solid fa-file-pdf" aria-hidden="true"></i>Download PDF</a>
+        <a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReports' %}">Back to reports</a>
+        <a class="gv-btn gv-btn-outline" href="{% url 'AgenticRiskAssessment' %}">Run another assessment</a>
+    </div>
+    <p class="gv-note">The conformity gap describes readiness: high-risk obligations apply from 2 Dec 2027 (Annex III) and 2 Aug 2028 (Annex I). Thresholds, weights and class assignments are assumptions that need expert review.</p>
+</div>
+</main>
+{% endwith %}
 {% endblock %}

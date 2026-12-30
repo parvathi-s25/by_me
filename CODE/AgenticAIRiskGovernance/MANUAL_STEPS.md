@@ -43,6 +43,16 @@ pip install -r requirements.txt
 python manage.py test
 ```
 
-## 4. Later: delete the database backup
+## 4. Other computers: update packages and database
 
-`db.backup-before-0003.sqlite3` contains user data. Delete it once you have checked that the app works.
+**Why:** the UI phase added `reportlab` and migration 0004. On this PC both are done.
+
+```powershell
+pip install -r requirements.txt
+python manage.py migrate
+```
+
+## 5. Later: delete the database backups
+
+`db.backup-before-0003.sqlite3` and `db.backup-before-ui.sqlite3` contain user data. Delete them once you have checked that the
+app works.

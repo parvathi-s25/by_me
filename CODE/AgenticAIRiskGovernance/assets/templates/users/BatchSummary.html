@@ -1,0 +1,27 @@
+{% extends 'users/userbase.html' %}
+{% block contents %}
+<main class="gv gv-page">
+<div class="container">
+    <header class="gv-page-head gv-head-row">
+        <div><h1>Batch summary</h1><p class="gv-lead">{{ cards|length }} system{{ cards|length|pluralize }} assessed{% if file_name %} from {{ file_name }}{% endif %}</p></div>
+        <div class="gv-actions"><a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReports' %}">All reports</a><a class="gv-btn gv-btn-primary" href="{% url 'AgenticRiskAssessment' %}">Run another assessment</a></div>
+    </header>
+    {% for item in stopped %}{% include 'partials/stopped_card.html' %}{% endfor %}
+    <div class="gv-grid gv-grid-3">
+        {% for card in cards %}
+        <article class="gv-card gv-lift gv-batch gv-top-{{ card.status.colour }}">
+            <h2>{{ card.assessment.system_name }}</h2>
+            <p><span class="gv-chip gv-{{ card.status.colour }}">{{ card.status.label }}</span></p>
+            <dl>
+                <div><dt>EU AI Act class</dt><dd>{{ card.assessment.eu_ai_act_class }}</dd></div>
+                <div><dt>Risk tier</dt><dd class="gv-text-{{ card.tier_colour }}">{{ card.assessment.risk_tier|title }}</dd></div>
+                <div><dt>Conformity gap</dt><dd class="gv-text-{{ card.gap_colour }}">{{ card.assessment.violation_probability|floatformat:1 }}%</dd></div>
+            </dl>
+            {% if card.assessment.needs_input %}<p class="gv-small"><i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i> {{ card.assessment.needs_input|length }} input{{ card.assessment.needs_input|length|pluralize }} estimated or missing</p>{% endif %}
+            <a class="gv-btn gv-btn-outline" href="{% url 'GovernanceReportDetail' card.assessment.pk %}">Open report<span class="visually-hidden"> for {{ card.assessment.system_name }}</span></a>
+        </article>
+        {% endfor %}
+    </div>
+</div>
+</main>
+{% endblock %}

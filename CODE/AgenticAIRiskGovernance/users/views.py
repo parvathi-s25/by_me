@@ -2,12 +2,15 @@
 import json
 import logging
 
-from django.shortcuts import render, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.contrib import messages
-from .agentic_governance import RULES, run_governance_assessment
+from .agentic_governance import run_governance_assessment
 from .forms import AgenticRiskAssessmentForm, UserRegistrationForm
+from .governance import uploads
+from .governance.presentation import home_context, report_context, status_view, stopped_view, gap_colour, tier_colour
+from .governance.rules import rule_catalogue
 from .models import AgenticRiskAssessment, UserRegistrationModel
-from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -43,8 +46,9 @@ def UserLoginCheck(request):
                 request.session['loggeduser'] = check.name
                 request.session['loginid'] = loginid
                 request.session['email'] = check.email
+                request.session.pop('is_admin', None)
                 logger.info('User login successful loginid=%s user_id=%s', loginid, check.id)
-                return render(request, 'users/UserHomePage.html', {})
+                return render(request, 'users/UserHomePage.html', home_context())
             else:
                 logger.warning('User login blocked inactive account loginid=%s status=%s', loginid, status)
                 messages.success(request, 'Your Account Not at activated')
@@ -58,50 +62,93 @@ def UserLoginCheck(request):
 
 
 def UserHome(request):
-    return render(request, 'users/UserHomePage.html', {})
+    return render(request, 'users/UserHomePage.html', home_context())
+
+
+def Logout(request):
+    request.session.flush()
+    return redirect('index')
 
 
 def AgenticRiskAssessmentView(request):
-    result = None
-    if request.method == 'POST':
-        form = AgenticRiskAssessmentForm(request.POST)
-        if form.is_valid():
-            payload = form.cleaned_data.copy()
-            logger.info(
-                'Agentic assessment requested loginid=%s system=%s domain=%s',
-                request.session.get('loginid', 'guest'),
-                payload.get('system_name'),
-                payload.get('domain'),
-            )
-            state = run_governance_assessment(payload)
-            assessment = form.save(commit=False)
-            assessment.loginid = request.session.get('loginid', 'guest')
-            assessment.user_name = request.session.get('loggeduser', 'Guest User')
-            assessment.risk_tier = state['risk_tier']
-            assessment.risk_score = state['risk_score']
-            assessment.violation_probability = state['violation_probability']
-            assessment.compliance_status = state['compliance_status']
-            assessment.triggered_rules = json.dumps(state.get('triggered_rules', []))
-            assessment.shap_explanation = json.dumps(state.get('shap_explanation', []))
-            assessment.agent_summary = state.get('agent_summary', '')
-            assessment.save()
-            logger.info(
-                'Agentic assessment saved id=%s loginid=%s tier=%s score=%s violation_probability=%s status=%s',
-                assessment.id,
-                assessment.loginid,
-                assessment.risk_tier,
-                assessment.risk_score,
-                assessment.violation_probability,
-                assessment.compliance_status,
-            )
-            messages.success(request, 'Agentic AI governance assessment completed.')
-            result = _assessment_context(assessment)
-        else:
-            messages.success(request, 'Please correct the assessment input values.')
-            logger.warning('Agentic assessment validation failed loginid=%s errors=%s', request.session.get('loginid', 'guest'), form.errors.as_json())
-    else:
-        form = AgenticRiskAssessmentForm()
-    return render(request, 'users/AgenticRiskAssessment.html', {'form': form, 'result': result})
+    """Log upload page. A POST with the 7 original sliders still runs the old manual assessment."""
+    if request.method != 'POST':
+        return _assessment_page(request)
+    if 'autonomy_level' in request.POST:
+        return _manual_assessment(request)
+
+    loginid = request.session.get('loginid', 'guest')
+    try:
+        batch_id, saved, stopped = uploads.run_upload(
+            request.POST, request.FILES, loginid, request.session.get('loggeduser', 'Guest User'))
+    except uploads.UploadError as error:
+        logger.warning('Log upload rejected loginid=%s reason=%s', loginid, error)
+        return _assessment_page(request, error=str(error))
+    logger.info('Log upload assessed loginid=%s saved=%s stopped=%s', loginid, len(saved), len(stopped))
+    stopped = [stopped_view(result) for result in stopped]
+    if not saved:
+        return _assessment_page(request, stopped=stopped)
+    if len(saved) == 1 and not stopped:
+        return redirect('GovernanceReportDetail', pk=saved[0].pk)
+    # Stopped systems are not stored in the database, only shown once more on the batch page.
+    request.session['stopped_batch'] = {'id': batch_id, 'systems': stopped}
+    return redirect('AssessmentBatch', batch_id=batch_id)
+
+
+def _assessment_page(request, error=None, stopped=None):
+    return render(request, 'users/AgenticRiskAssessment.html', {
+        'error': error,
+        'stopped': stopped,
+        'samples': uploads.sample_systems(),
+        'domains': uploads.DOMAINS.items(),
+        'impact_areas': uploads.IMPACT_AREAS,
+        'annex_iii': list(enumerate(uploads.ANNEX_III, 1)),
+        'fria': uploads.FRIA.items(),
+        'documents': [(name, uploads.CHECKLIST_LABELS[name]) for name in uploads.DOC_FIELDS],
+        'security': [(name, uploads.CHECKLIST_LABELS[name]) for name in uploads.SEC_FIELDS],
+        'max_systems': uploads.MAX_SYSTEMS,
+    })
+
+
+def _manual_assessment(request):
+    form = AgenticRiskAssessmentForm(request.POST)
+    loginid = request.session.get('loginid', 'guest')
+    if not form.is_valid():
+        logger.warning('Agentic assessment validation failed loginid=%s errors=%s', loginid, form.errors.as_json())
+        return _assessment_page(request, error='Please correct the assessment input values.')
+    payload = form.cleaned_data.copy()
+    logger.info('Agentic assessment requested loginid=%s system=%s domain=%s', loginid, payload.get('system_name'),
+                payload.get('domain'))
+    state = run_governance_assessment(payload)
+    assessment = form.save(commit=False)
+    assessment.loginid = loginid
+    assessment.user_name = request.session.get('loggeduser', 'Guest User')
+    assessment.risk_tier = state['risk_tier']
+    assessment.risk_score = state['risk_score']
+    assessment.violation_probability = state['violation_probability']
+    assessment.compliance_status = state['compliance_status']
+    assessment.triggered_rules = json.dumps(state.get('triggered_rules', []))
+    assessment.shap_explanation = json.dumps(state.get('shap_explanation', []))
+    assessment.agent_summary = state.get('agent_summary', '')
+    assessment.save()
+    logger.info('Agentic assessment saved id=%s loginid=%s tier=%s score=%s violation_probability=%s status=%s',
+                assessment.id, loginid, assessment.risk_tier, assessment.risk_score,
+                assessment.violation_probability, assessment.compliance_status)
+    return _report_page(request, assessment)
+
+
+def AssessmentBatchView(request, batch_id):
+    assessments = list(AgenticRiskAssessment.objects.filter(
+        batch_id=batch_id, loginid=request.session.get('loginid', 'guest')).order_by('id'))
+    if not assessments:
+        raise Http404('No such batch')
+    stopped = request.session.get('stopped_batch') or {}
+    return render(request, 'users/BatchSummary.html', {
+        'cards': [{'assessment': a, 'status': status_view(a.compliance_status), 'tier_colour': tier_colour(a.risk_tier),
+                   'gap_colour': gap_colour(a.violation_probability)} for a in assessments],
+        'file_name': assessments[0].source_file_name,
+        'stopped': stopped.get('systems') if stopped.get('id') == batch_id else None,
+    })
 
 
 def ComplianceRulesView(request):
@@ -109,10 +156,14 @@ def ComplianceRulesView(request):
     latest = AgenticRiskAssessment.objects.filter(
         loginid=request.session.get('loginid', 'guest')
     ).first()
-    latest_context = _assessment_context(latest) if latest else None
+    rules = rule_catalogue()
+    heaviest = max(rule['weight'] for rule in rules)
+    for rule in rules:
+        rule['weight_percent'] = round(100 * rule['weight'] / heaviest)
     return render(request, 'users/ComplianceRules.html', {
-        'rules': RULES,
-        'latest': latest_context,
+        'rules': rules,
+        'articles': sorted({rule['article_number'] for rule in rules}, key=int),
+        'latest': report_context(latest) if latest else None,
     })
 
 
@@ -124,31 +175,45 @@ def GovernanceReportsView(request):
     return render(request, 'users/GovernanceReports.html', {'reports': reports})
 
 
-def GovernanceReportDetailView(request, pk):
-    logger.info('Governance report detail requested loginid=%s report_id=%s', request.session.get('loginid', 'guest'), pk)
-    assessment = AgenticRiskAssessment.objects.get(
-        id=pk,
-        loginid=request.session.get('loginid', 'guest'),
-    )
+def _visible_report(request, pk):
+    """Users see their own reports, an admin session sees all of them."""
+    if request.session.get('is_admin'):
+        return get_object_or_404(AgenticRiskAssessment, id=pk)
+    return get_object_or_404(AgenticRiskAssessment, id=pk, loginid=request.session.get('loginid', 'guest'))
+
+
+def _may_see_trace(request):
+    return bool(request.session.get('loginid') or request.session.get('is_admin'))
+
+
+def _report_page(request, assessment):
     return render(request, 'users/GovernanceReportDetail.html', {
-        'report': _assessment_context(assessment),
+        'report': report_context(assessment),
+        'show_trace': _may_see_trace(request),
+        'is_admin': bool(request.session.get('is_admin')),
     })
 
 
-def _load_json_list(value):
-    try:
-        return json.loads(value or '[]')
-    except Exception:
-        logger.exception('Failed to parse assessment JSON field')
-        return []
+def GovernanceReportDetailView(request, pk):
+    logger.info('Governance report detail requested loginid=%s report_id=%s', request.session.get('loginid', 'guest'), pk)
+    return _report_page(request, _visible_report(request, pk))
 
 
-def _assessment_context(assessment):
-    if not assessment:
-        return None
-    return {
-        'assessment': assessment,
-        'triggered_rules': _load_json_list(assessment.triggered_rules),
-        'shap_explanation': _load_json_list(assessment.shap_explanation),
-    }
+def GovernanceReportPdfView(request, pk):
+    from .governance.report_pdf import build_pdf
 
+    assessment = _visible_report(request, pk)
+    response = HttpResponse(build_pdf(report_context(assessment), _may_see_trace(request)),
+                            content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="governance-report-%d.pdf"' % pk
+    return response
+
+
+def GovernanceReportTraceView(request, pk):
+    """Raw agent trace, for admin sessions only."""
+    if not request.session.get('is_admin'):
+        raise Http404('Admins only')
+    assessment = _visible_report(request, pk)
+    response = JsonResponse({'report': pk, 'agent_trace': assessment.agent_trace or []}, json_dumps_params={'indent': 2})
+    response['Content-Disposition'] = 'attachment; filename="agent-trace-%d.json"' % pk
+    return response

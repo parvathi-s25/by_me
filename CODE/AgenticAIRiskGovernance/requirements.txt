@@ -11,4 +11,5 @@ scikit-learn==1.9.1
 shap
 joblib
 python-dotenv
+reportlab
 torch

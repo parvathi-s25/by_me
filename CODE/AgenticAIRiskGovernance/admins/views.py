@@ -15,6 +15,7 @@ def AdminLoginCheck(request):
         logger.info('Admin login attempt loginid=%s', usrid)
         if usrid == 'admin' and pswd == 'admin':
             logger.info('Admin login successful loginid=%s', usrid)
+            request.session['is_admin'] = True
             return render(request, 'admins/AdminHome.html')
 
         else:

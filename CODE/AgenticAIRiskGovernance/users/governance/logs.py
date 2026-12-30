@@ -85,7 +85,7 @@ def clean_events(events):
     events['system_id'] = events['decision_id'].map(system_id_from_decision)
     known = events.dropna(subset=['system_id'])
     key_to_id = known.groupby('system_key')['system_id'].agg(lambda ids: ids.value_counts().index[0]).to_dict()
-    events['system_id'] = events['system_id'].fillna(events['system_key'].map(key_to_id)).fillna(events['system_key'])
+    events['system_id'] = events['system_id'].fillna(events['system_key'].map(key_to_id)).fillna(events['system_key'].str.upper())
 
     days = events['time'].dropna().dt.normalize()
     window_days = int((days.max() - days.min()).days) + 1 if len(days) else 0

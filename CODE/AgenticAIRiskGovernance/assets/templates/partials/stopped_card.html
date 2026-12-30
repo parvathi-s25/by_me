@@ -1,0 +1,13 @@
+<article class="gv-card gv-stopped">
+    <h3><i class="fa-solid fa-circle-stop" aria-hidden="true"></i>{{ item.system_id }}: assessment stopped</h3>
+    <p>The Data Quality step could not accept this input: <b>{{ item.reason }}</b>.</p>
+    {% if item.decisions is not None %}
+    <dl class="gv-facts">
+        <div><dt>Decisions found</dt><dd>{{ item.decisions }}</dd></div>
+        <div><dt>Missing confidence</dt><dd>{{ item.confidence_missing }}</dd></div>
+        <div><dt>Impossible confidence</dt><dd>{{ item.confidence_out_of_range }}</dd></div>
+    </dl>
+    {% endif %}
+    <p class="mb-0"><b>What you can do:</b> {{ item.advice }}</p>
+    <p class="gv-small mb-0">Nothing was saved for this system.</p>
+</article>

@@ -21,3 +21,21 @@
 - The equal-weight ensemble was kept as specified, although the ResNet alone scored higher on the test split.
 - The trained artifacts (about 11 MB) are committed, because a fresh clone has no datasets to train on.
 - The hard-coded Groq key had already been moved from `settings.py` to `local_settings.py` before this task. The key was not used.
+
+## UI phase
+
+- Bootstrap 5.3.3 and Font Awesome 6.5.2 are stored in `assets/static/vendor/`, so every page works offline. The admin base template uses the same local copies; its Logout link now ends the session.
+- SHAP bars say "supports" or "speaks against" the predicted tier instead of "increases/reduces risk": the values explain that tier's probability, so "increases risk" would be wrong for a system predicted as minimal.
+- Web uploads never call Groq, so nothing derived from a log leaves the computer. The old form endpoint behaves as before.
+- Cleaned `.csv` logs are not accepted, because the backend only reads the raw format.
+- Quick checklist answers apply to all selected systems. Unanswered questions stay blank and are reported as missing; a switch that is off counts as "no".
+- An optional "favourable action" field was added; without it bias cannot be measured for logs other than the demo ones.
+- At most 20 systems per run, because the work is done inside one request.
+- Stopped systems are shown once from the session and never saved.
+- The engine keeps its stored wording ("Critical violation risk"); it is translated to readiness wording only for display.
+- Unknown reports and reports of other users return 404 (before: a server error). An admin session may open every report.
+- "Start assessment" leads logged-out visitors to the login page, because all guests share one report list.
+- The list page replaces the Risk Score column with the EU AI Act class; the score is on the report page.
+- Fallback system ids (logs without ids like `BCU001-000104`) are now upper case, because the agents look them up in upper case and did not find them.
+- The test that compared all UI files with the baseline now covers only files outside this phase: forms, login, registration, admin pages and `style.css`.
+- Migration 0004 is applied to the real `db.sqlite3`. Backup: `db.backup-before-ui.sqlite3` (ignored by git, contains personal data).

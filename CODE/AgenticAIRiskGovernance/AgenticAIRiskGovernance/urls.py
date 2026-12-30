@@ -47,6 +47,10 @@ urlpatterns = [
     path("ComplianceRules/", usr.ComplianceRulesView, name="ComplianceRules"),
     path("GovernanceReports/", usr.GovernanceReportsView, name="GovernanceReports"),
     path("GovernanceReports/<int:pk>/", usr.GovernanceReportDetailView, name="GovernanceReportDetail"),
+    path("GovernanceReports/<int:pk>/pdf/", usr.GovernanceReportPdfView, name="GovernanceReportPdf"),
+    path("GovernanceReports/<int:pk>/trace/", usr.GovernanceReportTraceView, name="GovernanceReportTrace"),
+    path("AssessmentBatch/<str:batch_id>/", usr.AssessmentBatchView, name="AssessmentBatch"),
+    path("Logout/", usr.Logout, name="Logout"),
     
 
 ]

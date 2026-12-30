@@ -1,116 +1,109 @@
 {% extends 'users/userbase.html' %}
+{% load static %}
 {% block contents %}
-<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
-    <div class="container">
-        <div class="row mb-4">
-            <div class="col-lg-12">
-                <h2 class="fw-bold text-primary">Agentic AI Risk Assessment</h2>
-                <p class="text-muted">Policy-driven DSS based on risk tiering, rule-based compliance, and explainable AI output.</p>
-            </div>
-        </div>
+<main class="gv gv-page">
+<div class="container">
+    <header class="gv-page-head">
+        <h1>New assessment</h1>
+        <p class="gv-lead">Upload the decision log of an AI system. The agents do the rest.</p>
+    </header>
 
-        {% if messages %}
-            {% for message in messages %}
-                <div class="alert alert-info">{{ message }}</div>
-            {% endfor %}
-        {% endif %}
+    {% if error %}<div class="gv-callout gv-callout-red" role="alert"><i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i><p>{{ error }}</p></div>{% endif %}
+    {% if stopped %}<div role="alert">{% for item in stopped %}{% include 'partials/stopped_card.html' %}{% endfor %}</div>{% endif %}
 
-        <div class="row g-4">
-            <div class="col-lg-6">
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body p-4">
-                        <form method="post">
-                            {% csrf_token %}
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">System Name</label>
-                                {{ form.system_name }}
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Domain</label>
-                                {{ form.domain }}
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Use Case</label>
-                                {{ form.use_case }}
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6 mb-3"><label class="form-label">Autonomy Level</label>{{ form.autonomy_level }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Human Oversight</label>{{ form.human_oversight }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Data Sensitivity</label>{{ form.data_sensitivity }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Transparency Level</label>{{ form.transparency_level }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Temporal Adaptivity</label>{{ form.temporal_adaptivity }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Bias Exposure</label>{{ form.bias_exposure }}</div>
-                                <div class="col-md-6 mb-3"><label class="form-label">Safety Impact</label>{{ form.safety_impact }}</div>
-                            </div>
-                            <div class="mb-3">
-                                <label class="form-label fw-semibold">Policy Context</label>
-                                {{ form.policy_context }}
-                            </div>
-                            <button type="submit" class="btn btn-primary btn-lg w-100">
-                                <i class="fa-solid fa-robot me-2"></i>Run Agentic AI Assessment
-                            </button>
-                        </form>
-                    </div>
+    <form id="assessment-form" class="gv-assess" method="post" enctype="multipart/form-data" data-max-systems="{{ max_systems }}">
+        {% csrf_token %}
+        <div class="gv-steps">
+            <section class="gv-card" aria-labelledby="step1">
+                <h2 id="step1"><span class="gv-step">1</span>Decision log</h2>
+                <div class="gv-drop" id="drop-zone">
+                    <i class="fa-solid fa-cloud-arrow-up" aria-hidden="true"></i>
+                    <label for="log-file">Drop a log here or <u>choose a file</u></label>
+                    <input type="file" id="log-file" name="log_file" accept=".log,.txt" aria-describedby="log-help">
+                    <p id="log-help" class="gv-small">.log or .txt, plain UTF-8 text, up to 25 MB</p>
                 </div>
-            </div>
-
-            <div class="col-lg-6">
-                {% if result %}
-                <div class="card border-0 shadow-lg mb-4">
-                    <div class="card-body p-4">
-                        <h4 class="fw-bold">Decision Support Output</h4>
-                        <div class="row text-center mt-4">
-                            <div class="col-md-4 mb-3">
-                                <div class="stat">
-                                    <h3>{{ result.assessment.risk_score|floatformat:1 }}</h3>
-                                    <p>Risk Score</p>
-                                </div>
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <div class="stat">
-                                    <h3>{{ result.assessment.violation_probability|floatformat:1 }}%</h3>
-                                    <p>Violation</p>
-                                </div>
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <div class="stat">
-                                    <h3>{{ result.assessment.risk_tier|title }}</h3>
-                                    <p>Risk Tier</p>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="alert alert-primary mt-3">
-                            <strong>Status:</strong> {{ result.assessment.compliance_status }}
-                        </div>
-                        <h5 class="mt-4">Agentic AI Governance Summary</h5>
-                        <p>{{ result.assessment.agent_summary|linebreaksbr }}</p>
-                    </div>
+                <p id="file-info" class="gv-file" role="status" hidden></p>
+                {% if samples %}
+                <div class="gv-sample">
+                    <label for="sample">No log at hand? Try a sample</label>
+                    <select id="sample" name="sample" class="form-select">
+                        <option value="">Choose a sample</option>
+                        {% for key, label in domains %}{% if key in samples %}<option value="{{ key }}">{{ label }} (5 fictional systems)</option>{% endif %}{% endfor %}
+                    </select>
                 </div>
-
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body p-4">
-                        <h5 class="fw-bold">SHAP-Style Explainability Drivers</h5>
-                        <table class="table table-sm">
-                            <thead><tr><th>Feature</th><th>Value</th><th>Impact</th></tr></thead>
-                            <tbody>
-                            {% for item in result.shap_explanation %}
-                                <tr><td>{{ item.feature }}</td><td>{{ item.value }}</td><td>{{ item.impact }}</td></tr>
-                            {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                {% else %}
-                <div class="card border-0 shadow-sm">
-                    <div class="card-body p-5 text-center">
-                        <i class="fa-solid fa-scale-balanced fa-4x text-primary mb-3"></i>
-                        <h4>Ready for Assessment</h4>
-                        <p class="text-muted">Submit the form to classify risk, check policy violations, and generate browser-ready governance output.</p>
-                    </div>
-                </div>
+                {{ samples|json_script:"sample-systems" }}
                 {% endif %}
-            </div>
+                <p class="gv-privacy"><i class="fa-solid fa-lock" aria-hidden="true"></i>Logs can contain personal data; only summary values are stored.</p>
+            </section>
+
+            <section class="gv-card" id="details-card" aria-labelledby="step2">
+                <h2 id="step2"><span class="gv-step">2</span>System details</h2>
+                <p id="sample-details" class="gv-callout gv-callout-info" hidden>The sample brings its own system profiles. Nothing to fill in here.</p>
+                <div id="details">
+                <div class="gv-tabs">
+                    <input type="radio" name="details_mode" value="checklist" id="mode-checklist" checked>
+                    <label for="mode-checklist">Quick checklist</label>
+                    <input type="radio" name="details_mode" value="file" id="mode-file">
+                    <label for="mode-file">Upload profile file</label>
+                </div>
+
+                <div id="panel-checklist">
+                    <p class="gv-small">These answers apply to every system you select in step 3. If the systems differ, use a profile file. Unanswered questions are reported as missing, not guessed.</p>
+                    <div class="gv-fields">
+                        <div><label for="domain">Domain (required)</label><select class="form-select" id="domain" name="domain"><option value="">Please choose</option>{% for key, label in domains %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                        <div><label for="impact_area">Impact area</label><select class="form-select" id="impact_area" name="impact_area"><option value="">Not answered</option>{% for area in impact_areas %}<option>{{ area }}</option>{% endfor %}</select></div>
+                        <div><label for="annex_iii_area">Annex III high-risk area</label><select class="form-select" id="annex_iii_area" name="annex_iii_area"><option value="">Not answered</option><option value="none">None</option>{% for number, label in annex_iii %}<option value="{{ number }}">{{ number }}. {{ label }}</option>{% endfor %}</select></div>
+                        <div><label for="annex_i_route">Part of a regulated product (Annex I)</label><select class="form-select" id="annex_i_route" name="annex_i_route"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
+                        <div><label for="interacts_with_people_art50">Interacts directly with people (Art. 50)</label><select class="form-select" id="interacts_with_people_art50" name="interacts_with_people_art50"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option></select></div>
+                        <div><label for="prohibited_practice_art5">Prohibited practice (Art. 5)</label><select class="form-select" id="prohibited_practice_art5" name="prohibited_practice_art5"><option value="">Not answered</option><option value="no">No</option><option value="yes">Yes</option><option value="not_sure">Not sure</option></select></div>
+                        <div><label for="fria_art27_status">Fundamental rights impact assessment</label><select class="form-select" id="fria_art27_status" name="fria_art27_status"><option value="">Not answered</option>{% for key, label in fria %}<option value="{{ key }}">{{ label }}</option>{% endfor %}</select></div>
+                    </div>
+                    <div class="gv-switches">
+                        <fieldset><legend>Documents that exist</legend>{% for name, label in documents %}<label class="gv-switch"><input type="checkbox" name="{{ name }}" value="yes"><span></span>{{ label }}</label>{% endfor %}</fieldset>
+                        <fieldset><legend>Security measures in place</legend>{% for name, label in security %}<label class="gv-switch"><input type="checkbox" name="{{ name }}" value="yes"><span></span>{{ label }}</label>{% endfor %}</fieldset>
+                    </div>
+                    <p class="gv-small">A switch that is off counts as "no".</p>
+                </div>
+
+                <div id="panel-file">
+                    <label for="profile-file">Profile file (.csv, one row per system)</label>
+                    <input class="form-control" type="file" id="profile-file" name="profile_file" accept=".csv">
+                    <p class="gv-small"><a href="{% static 'files/system_profile_template.csv' %}" download><i class="fa-solid fa-download" aria-hidden="true"></i> Download template</a></p>
+                </div>
+                </div>
+
+                <details class="gv-more">
+                    <summary>More details (optional)</summary>
+                    <label for="use_case">Use case</label><textarea class="form-control" id="use_case" name="use_case" rows="2" maxlength="5000"></textarea>
+                    <label for="policy_context">Policy context</label><textarea class="form-control" id="policy_context" name="policy_context" rows="2" maxlength="5000"></textarea>
+                    <label for="favourable_action">Favourable action in the log, for example APPROVE</label><input class="form-control" id="favourable_action" name="favourable_action" maxlength="60" aria-describedby="fav-help">
+                    <p class="gv-small" id="fav-help">Needed to measure bias between groups A and B. Used with the quick checklist only.</p>
+                </details>
+            </section>
+
+            <section class="gv-card" aria-labelledby="step3">
+                <h2 id="step3"><span class="gv-step">3</span>Systems found</h2>
+                <p id="systems-empty" class="gv-small">Choose a log or a sample first. Without JavaScript, every system in the log is assessed.</p>
+                <div id="systems" class="gv-systems"></div>
+                <button class="gv-btn gv-btn-primary gv-btn-wide" id="run" type="submit"><i class="fa-solid fa-play" aria-hidden="true"></i>Run assessment</button>
+            </section>
         </div>
-    </div>
-</section>
+
+        <aside class="gv-rail">
+            <div class="gv-card gv-pipeline" id="pipeline">
+                <h2>What will happen</h2>
+                <p id="working" class="gv-working" role="status" hidden><span class="gv-spinner" aria-hidden="true"></span>The agents are working. This can take a minute.</p>
+                <ol>
+                    <li><i class="fa-solid fa-sitemap" aria-hidden="true"></i><div><b>Supervisor</b><span>Starts the run and watches every step</span></div></li>
+                    <li><i class="fa-solid fa-broom" aria-hidden="true"></i><div><b>Data Quality</b><span>Cleans the log, or stops if it is not usable</span></div></li>
+                    <li><i class="fa-solid fa-gauge-high" aria-hidden="true"></i><div><b>Assessment</b><span>Scores 11 indicators and flags estimates</span></div></li>
+                    <li><i class="fa-solid fa-scale-balanced" aria-hidden="true"></i><div><b>Compliance</b><span>Applies 10 rules, the class and the models</span></div></li>
+                    <li><i class="fa-solid fa-comment-dots" aria-hidden="true"></i><div><b>Explainer</b><span>Writes the summary</span></div></li>
+                </ol>
+            </div>
+        </aside>
+    </form>
+</div>
+</main>
 {% endblock %}
+{% block scripts %}<script src="{% static 'js/assessment.js' %}"></script>{% endblock %}

@@ -6,12 +6,13 @@ The implementation is inside the `users` app and provides:
 
 - Agentic AI risk classification
 - Policy/rule-based compliance checking
-- SHAP explanations for log assessments, value x weight drivers for form assessments
+- SHAP explanations
 - LangGraph workflow orchestration
 - Optional Groq-backed Agentic AI governance summary
 - Saved user governance reports
 - Admin-side report review
-- Log-based assessment by rule-based agents (`assess_logs`)
+- Log upload page and `assess_logs` command, run by rule-based agents
+- PDF reports, batch summary and an agent activity trail
 - Random Forest + tabular ResNet risk-tier ensemble, trained on synthetic data
 - Application logs for user, admin, DSS, LangGraph, and Groq events
 
@@ -28,6 +29,7 @@ AgenticAIRiskGovernance/
 ├── ml/                          # Models, SHAP, trained artifacts
 ├── config/                      # Favourable actions for the bias measurement
 ├── datasets/                    # Synthetic datasets (not in git)
+├── samples/                     # Small synthetic samples for the "Try a sample" menu
 ├── assets/
 │   ├── static/                  # CSS, JS, images
 │   └── templates/               # Django templates
@@ -152,14 +154,15 @@ python manage.py test
 
 ### What is real and what is not
 
-| Part | Form (7 sliders) | `assess_logs` (11 sliders) |
+| Part | Old form endpoint (7 sliders, not linked) | Log upload and `assess_logs` (11 indicators) |
 |---|---|---|
 | Risk tier | weighted formula | Random Forest + ResNet ensemble; the formula result is kept as a baseline |
 | Explanation | value x weight, not SHAP | SHAP |
 | Rules | 6 of 10 can fire | all 10 |
 | EU AI Act class | not assessed | from the system profile |
 
-All datasets are synthetic. See [METHODOLOGY.md](METHODOLOGY.md) for formulas, metrics and limitations.
+All datasets are synthetic. See [METHODOLOGY.md](METHODOLOGY.md) for formulas, metrics and limitations, and
+[AGENTS_REPORT.md](AGENTS_REPORT.md) for the agents.
 
 ## Logging
 
@@ -222,29 +225,15 @@ URL:
 http://127.0.0.1:8000/AgenticRiskAssessment/
 ```
 
-This page accepts Agentic AI system details and runs the DSS workflow:
+1. Choose a `.log` or `.txt` file (UTF-8, up to 25 MB), or a sample.
+2. Answer the quick checklist, or upload a profile file. A template can be downloaded on the page.
+3. Select the systems found in the log (up to 20) and run the assessment.
 
-1. Risk classifier
-2. Compliance rule engine
-3. Groq/local Agentic AI governance explainer
+One system opens its report; several systems open a batch summary. If the log is not good enough, the page explains why and
+nothing is saved. The uploaded file is never kept: only its name, SHA-256, line count and the results are stored.
+A 24.5 MB log takes about 30 seconds.
 
-Input fields:
-
-```text
-System Name
-Domain
-Use Case
-Autonomy Level
-Human Oversight
-Data Sensitivity
-Transparency Level
-Temporal Adaptivity
-Bias Exposure
-Safety Impact
-Policy Context
-```
-
-All numeric fields use a `0` to `100` scale.
+The old 7-slider form is no longer linked, but a POST with its fields to the same URL still works.
 
 ### Compliance Rules
 
@@ -271,8 +260,6 @@ EUAIA-ART15-ROBUSTNESS
 EUAIA-ART27-FRIA
 ```
 
-The last four need the four new sliders. The form does not have them yet, so they never fire for form assessments.
-
 It also shows the latest compliance result for the logged-in user.
 
 ### Governance Reports
@@ -291,8 +278,8 @@ Each report includes:
 System name
 Domain
 Risk tier
-Risk score
-Violation probability
+EU AI Act class
+Conformity gap
 Created date
 Detailed report link
 ```
@@ -327,9 +314,12 @@ Admin risk report URL:
 http://127.0.0.1:8000/AdminGovernanceReports/
 ```
 
-Admins can view all submitted governance reports.
+Admins can view all submitted governance reports. After an admin login, the report page also offers the raw agent trace as JSON.
 
 ## Sample Inputs And Outputs
+
+These samples are for the old 7-slider endpoint and show the engine's stored wording. The pages say "conformity gap" instead of
+"violation probability".
 
 The output contains:
 
@@ -555,7 +545,7 @@ g(x) = sigmoid(sum(weight * triggered_rule) + bias)
 The browser shows the resulting:
 
 ```text
-Violation Probability
+Conformity Gap
 Compliance Status
 Triggered Rules
 ```
@@ -563,7 +553,7 @@ Triggered Rules
 ## Notes
 
 - This is a DSS implementation of the paper concept, not a certified regulatory tool.
-- Form assessments still use the deterministic scoring model and value x weight drivers. Log assessments use trained models and SHAP. The paper's LSTM is not implemented; a tabular ResNet is used instead.
-- The percentage is a conformity gap (readiness), not a legal violation. The page label "Violation Probability" stays until the UI phase.
-- Groq is used only for the final natural-language governance explanation.
+- The old form endpoint uses the deterministic scoring model and value x weight drivers. Log assessments use trained models and SHAP. The paper's LSTM is not implemented; a tabular ResNet is used instead.
+- The percentage is a conformity gap (readiness), not a legal violation.
+- Groq is used only for the final natural-language explanation, and never for log uploads on the web page.
 - Without Groq, the local rule-based explanation is used automatically.

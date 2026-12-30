@@ -138,7 +138,8 @@ but the LLM text itself is not checked, so trust the numeric fields over it.
   confidence intervals are given.
 - **Class assignments, thresholds and weights are assumptions** that need legal and domain review.
 
-## 10. Next: UI phase
+## 10. Web pages
 
-Not built yet: a log upload page, the 4 extra sliders on the form, a panel for the agent trace and `needs_input`, the EU AI
-Act class on the reports, and relabelling "Violation Probability" as conformity gap.
+The assessment page runs the same agents as `assess_logs`, always without an LLM. Unmeasured bias uses the neutral value 40. The four
+extra indicators come from the log and the checklist, so there are no sliders. The SHAP bars are relative to the predicted tier: a bar that
+supports "minimal" points to lower risk. Colours of the conformity gap use the status limits (45 and 75).

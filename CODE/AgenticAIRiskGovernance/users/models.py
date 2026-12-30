@@ -66,6 +66,15 @@ class AgenticRiskAssessment(models.Model):
     agent_trace = models.JSONField(null=True, blank=True)
     needs_input = models.JSONField(null=True, blank=True)
     baseline_formula_tier = models.CharField(max_length=30, blank=True, default='')
+    # Log uploads: summary values only, the uploaded file is never kept
+    source_file_name = models.CharField(max_length=255, null=True, blank=True)
+    source_sha256 = models.CharField(max_length=64, null=True, blank=True)
+    source_line_count = models.IntegerField(null=True, blank=True)
+    data_quality = models.JSONField(null=True, blank=True)
+    slider_basis = models.JSONField(null=True, blank=True)
+    eu_legal_basis = models.CharField(max_length=80, null=True, blank=True)
+    eu_applies_from = models.CharField(max_length=60, null=True, blank=True)
+    batch_id = models.CharField(max_length=32, null=True, blank=True, db_index=True)
 
     def __str__(self):
         return '%s - %s' % (self.system_name, self.risk_tier)

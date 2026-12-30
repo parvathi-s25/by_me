@@ -194,14 +194,15 @@ def measured_bias_median(log_path, profile_path):
     return median(measured) if measured else None
 
 
-def save_assessment(result, loginid='log-agent', user_name='Log assessment'):
-    """Store a finished result as an AgenticRiskAssessment."""
+def save_assessment(result, loginid='log-agent', user_name='Log assessment', **extra):
+    """Store a finished result as an AgenticRiskAssessment. extra sets further model fields."""
     from ..models import AgenticRiskAssessment
 
     if result['status'] == STOPPED:
         raise ValueError('A stopped assessment has no result to save')
     payload = result['payload']
-    return AgenticRiskAssessment.objects.create(
+    data_quality = {**result['cleaning_report'], 'model_updates': result['register']['model_updates']}
+    fields = dict(
         loginid=loginid, user_name=user_name, system_name=payload['system_name'], domain=payload['domain'],
         use_case=payload['use_case'], policy_context=payload['policy_context'],
         risk_tier=result['risk_tier'], risk_score=result['risk_score'],
@@ -209,6 +210,9 @@ def save_assessment(result, loginid='log-agent', user_name='Log assessment'):
         triggered_rules=json.dumps(result['triggered_rules']),
         shap_explanation=json.dumps(result['shap_explanation']),
         agent_summary=result['agent_summary'], eu_ai_act_class=result['eu_ai_act']['eu_class'],
+        eu_legal_basis=result['eu_ai_act']['legal_basis'], eu_applies_from=result['eu_ai_act']['applies_from'],
         ml_risk_tier=result.get('ml_risk_tier', ''), ml_probabilities=result.get('ml_probabilities'),
         agent_trace=result['agent_trace'], needs_input=result['needs_input'],
-        baseline_formula_tier=result['baseline_formula_tier'], **result['sliders'])
+        baseline_formula_tier=result['baseline_formula_tier'], data_quality=data_quality,
+        slider_basis=result['slider_basis'], source_line_count=data_quality['lines_read'], **result['sliders'])
+    return AgenticRiskAssessment.objects.create(**{**fields, **extra})
