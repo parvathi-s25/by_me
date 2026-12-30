@@ -1,0 +1,48 @@
+{% extends 'users/userbase.html' %}
+{% block contents %}
+<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
+    <div class="container">
+        <a href="{% url 'GovernanceReports' %}" class="btn btn-outline-secondary mb-4">Back to Reports</a>
+        <div class="card border-0 shadow-lg">
+            <div class="card-body p-4">
+                <h2 class="fw-bold text-primary">{{ report.assessment.system_name }}</h2>
+                <p class="text-muted">{{ report.assessment.use_case }}</p>
+
+                <div class="row text-center my-4">
+                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.risk_tier|title }}</h3><p>Tier</p></div></div>
+                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.risk_score|floatformat:1 }}</h3><p>Score</p></div></div>
+                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.violation_probability|floatformat:1 }}%</h3><p>Violation</p></div></div>
+                    <div class="col-md-3 mb-3"><div class="stat"><h3>{{ report.assessment.domain|title }}</h3><p>Domain</p></div></div>
+                </div>
+
+                <div class="alert alert-primary"><strong>Status:</strong> {{ report.assessment.compliance_status }}</div>
+
+                <h4 class="mt-4">Agentic AI Output</h4>
+                <p>{{ report.assessment.agent_summary|linebreaksbr }}</p>
+
+                <div class="row mt-4">
+                    <div class="col-lg-6">
+                        <h5>Triggered Rules</h5>
+                        {% for rule in report.triggered_rules %}
+                            <div class="border rounded p-3 mb-2 bg-light"><strong>{{ rule.code }}</strong><br>{{ rule.text }}</div>
+                        {% empty %}
+                            <p class="text-muted">No major policy rule was triggered.</p>
+                        {% endfor %}
+                    </div>
+                    <div class="col-lg-6">
+                        <h5>Explainability Drivers</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th>Feature</th><th>Value</th><th>Impact</th></tr></thead>
+                            <tbody>
+                            {% for item in report.shap_explanation %}
+                                <tr><td>{{ item.feature }}</td><td>{{ item.value }}</td><td>{{ item.impact }}</td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

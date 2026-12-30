@@ -1,0 +1,23 @@
+# Secrets and personal data
+local_settings.py
+.env
+*.sqlite3
+logs/
+
+# Contain registered users' phone numbers and emails (screenshots)
+DOCUMENTS/Screenshots.docx
+PPT/
+
+# IEEE copyrighted paper
+BASEPAPER/
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Office temp files and editor tooling
+~$*
+~WRL*.tmp
+.github/modernize/

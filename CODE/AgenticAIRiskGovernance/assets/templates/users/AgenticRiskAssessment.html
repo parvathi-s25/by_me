@@ -1,0 +1,116 @@
+{% extends 'users/userbase.html' %}
+{% block contents %}
+<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
+    <div class="container">
+        <div class="row mb-4">
+            <div class="col-lg-12">
+                <h2 class="fw-bold text-primary">Agentic AI Risk Assessment</h2>
+                <p class="text-muted">Policy-driven DSS based on risk tiering, rule-based compliance, and explainable AI output.</p>
+            </div>
+        </div>
+
+        {% if messages %}
+            {% for message in messages %}
+                <div class="alert alert-info">{{ message }}</div>
+            {% endfor %}
+        {% endif %}
+
+        <div class="row g-4">
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <form method="post">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">System Name</label>
+                                {{ form.system_name }}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Domain</label>
+                                {{ form.domain }}
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Use Case</label>
+                                {{ form.use_case }}
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6 mb-3"><label class="form-label">Autonomy Level</label>{{ form.autonomy_level }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Human Oversight</label>{{ form.human_oversight }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Data Sensitivity</label>{{ form.data_sensitivity }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Transparency Level</label>{{ form.transparency_level }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Temporal Adaptivity</label>{{ form.temporal_adaptivity }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Bias Exposure</label>{{ form.bias_exposure }}</div>
+                                <div class="col-md-6 mb-3"><label class="form-label">Safety Impact</label>{{ form.safety_impact }}</div>
+                            </div>
+                            <div class="mb-3">
+                                <label class="form-label fw-semibold">Policy Context</label>
+                                {{ form.policy_context }}
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-lg w-100">
+                                <i class="fa-solid fa-robot me-2"></i>Run Agentic AI Assessment
+                            </button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-6">
+                {% if result %}
+                <div class="card border-0 shadow-lg mb-4">
+                    <div class="card-body p-4">
+                        <h4 class="fw-bold">Decision Support Output</h4>
+                        <div class="row text-center mt-4">
+                            <div class="col-md-4 mb-3">
+                                <div class="stat">
+                                    <h3>{{ result.assessment.risk_score|floatformat:1 }}</h3>
+                                    <p>Risk Score</p>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="stat">
+                                    <h3>{{ result.assessment.violation_probability|floatformat:1 }}%</h3>
+                                    <p>Violation</p>
+                                </div>
+                            </div>
+                            <div class="col-md-4 mb-3">
+                                <div class="stat">
+                                    <h3>{{ result.assessment.risk_tier|title }}</h3>
+                                    <p>Risk Tier</p>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="alert alert-primary mt-3">
+                            <strong>Status:</strong> {{ result.assessment.compliance_status }}
+                        </div>
+                        <h5 class="mt-4">Agentic AI Governance Summary</h5>
+                        <p>{{ result.assessment.agent_summary|linebreaksbr }}</p>
+                    </div>
+                </div>
+
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-4">
+                        <h5 class="fw-bold">SHAP-Style Explainability Drivers</h5>
+                        <table class="table table-sm">
+                            <thead><tr><th>Feature</th><th>Value</th><th>Impact</th></tr></thead>
+                            <tbody>
+                            {% for item in result.shap_explanation %}
+                                <tr><td>{{ item.feature }}</td><td>{{ item.value }}</td><td>{{ item.impact }}</td></tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                {% else %}
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body p-5 text-center">
+                        <i class="fa-solid fa-scale-balanced fa-4x text-primary mb-3"></i>
+                        <h4>Ready for Assessment</h4>
+                        <p class="text-muted">Submit the form to classify risk, check policy violations, and generate browser-ready governance output.</p>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

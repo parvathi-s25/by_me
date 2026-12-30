@@ -1,0 +1,175 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block contents %}
+
+<section class="hero text-white d-flex align-items-center" style="min-height:90vh;">
+
+    <div class="container">
+
+        <div class="row align-items-center">
+
+            <!-- Left Side -->
+            <div class="col-lg-6 mb-5">
+
+                <h1 class="display-4 fw-bold">
+                    Administrator Portal
+                </h1>
+
+                <h4 class="mb-4 text-light">
+                    Agentic AI Risk Governance
+                </h4>
+
+                <p class="lead">
+                    Secure administrative access to manage users, monitor
+                    policy compliance, evaluate AI risk predictions, and
+                    oversee regulatory governance.
+                </p>
+
+                <div class="mt-5">
+
+                    <div class="d-flex mb-4">
+
+                        <i class="fa-solid fa-user-shield fa-2x text-warning me-3"></i>
+
+                        <div>
+                            <h5>Administrator Access</h5>
+                            <p class="text-light">
+                                Restricted portal for authorized administrators only.
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="d-flex mb-4">
+
+                        <i class="fa-solid fa-gavel fa-2x text-info me-3"></i>
+
+                        <div>
+                            <h5>Compliance Monitoring</h5>
+                            <p class="text-light">
+                                Monitor policy violations and regulatory compliance.
+                            </p>
+                        </div>
+
+                    </div>
+
+                    <div class="d-flex">
+
+                        <i class="fa-solid fa-chart-column fa-2x text-success me-3"></i>
+
+                        <div>
+                            <h5>Analytics Dashboard</h5>
+                            <p class="text-light">
+                                View AI performance, explainability, and governance reports.
+                            </p>
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+            <!-- Login Card -->
+            <div class="col-lg-5 offset-lg-1">
+
+                <div class="card border-0 shadow-lg rounded-4">
+
+                    <div class="card-body p-5">
+
+                        <div class="text-center mb-4">
+
+                            <i class="fa-solid fa-user-lock fa-4x text-danger mb-3"></i>
+
+                            <h3 class="fw-bold">
+                                Admin Login
+                            </h3>
+
+                            <p class="text-muted">
+                                Sign in with administrator credentials
+                            </p>
+
+                        </div>
+
+                        <form action="{% url 'AdminLoginCheck' %}" method="POST">
+
+                            {% csrf_token %}
+
+                            <div class="mb-4">
+
+                                <label class="form-label fw-semibold">
+                                    Admin ID
+                                </label>
+
+                                <input
+                                    type="text"
+                                    name="loginid"
+                                    class="form-control form-control-lg"
+                                    placeholder="Enter Admin ID"
+                                    required>
+
+                            </div>
+
+                            <div class="mb-4">
+
+                                <label class="form-label fw-semibold">
+                                    Password
+                                </label>
+
+                                <input
+                                    type="password"
+                                    name="pswd"
+                                    class="form-control form-control-lg"
+                                    placeholder="Enter Password"
+                                    required>
+
+                            </div>
+
+                            {% if messages %}
+                                {% for message in messages %}
+                                    <div class="alert alert-warning">
+                                        {{ message }}
+                                    </div>
+                                {% endfor %}
+                            {% endif %}
+
+                            <div class="d-grid gap-3">
+
+                                <button
+                                    class="btn btn-danger btn-lg"
+                                    type="submit">
+
+                                    <i class="fa-solid fa-lock me-2"></i>
+
+                                    Admin Login
+
+                                </button>
+
+                                <button
+                                    class="btn btn-outline-secondary btn-lg"
+                                    type="reset">
+
+                                    <i class="fa-solid fa-rotate-right me-2"></i>
+
+                                    Reset
+
+                                </button>
+
+                            </div>
+
+                        </form>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+</section>
+
+{% endblock %}

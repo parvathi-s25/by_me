@@ -1,0 +1,46 @@
+{% extends 'admins/adminbase.html' %}
+{% block contents %}
+<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
+    <div class="container">
+        <h2 class="fw-bold text-primary">Agentic AI Risk Reports</h2>
+        <p class="text-muted">Administrative view of all user governance assessments.</p>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-hover align-middle">
+                        <thead class="table-primary">
+                            <tr>
+                                <th>User</th>
+                                <th>System</th>
+                                <th>Domain</th>
+                                <th>Tier</th>
+                                <th>Score</th>
+                                <th>Violation</th>
+                                <th>Created</th>
+                                <th>Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                        {% for report in reports %}
+                            <tr>
+                                <td>{{ report.loginid }}</td>
+                                <td class="fw-semibold">{{ report.system_name }}</td>
+                                <td>{{ report.domain|title }}</td>
+                                <td><span class="badge bg-primary">{{ report.risk_tier|title }}</span></td>
+                                <td>{{ report.risk_score|floatformat:1 }}</td>
+                                <td>{{ report.violation_probability|floatformat:1 }}%</td>
+                                <td>{{ report.created_at|date:"d M Y H:i" }}</td>
+                                <td><a class="btn btn-sm btn-outline-primary" href="{% url 'AdminGovernanceReportDetail' report.id %}">View</a></td>
+                            </tr>
+                        {% empty %}
+                            <tr><td colspan="8" class="text-center py-5">No reports found.</td></tr>
+                        {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}

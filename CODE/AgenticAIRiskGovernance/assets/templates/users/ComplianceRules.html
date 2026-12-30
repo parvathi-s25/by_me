@@ -1,0 +1,61 @@
+{% extends 'users/userbase.html' %}
+{% block contents %}
+<section class="py-5" style="background:#f5f8fc; min-height:90vh;">
+    <div class="container">
+        <h2 class="fw-bold text-primary">Policy Compliance Rules</h2>
+        <p class="text-muted">Encoded regulatory checks used by the DSS compliance function.</p>
+
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="card border-0 shadow-sm">
+                    <div class="card-body">
+                        <table class="table table-hover align-middle">
+                            <thead class="table-primary">
+                                <tr><th>Rule Code</th><th>Weight</th><th>Policy Meaning</th></tr>
+                            </thead>
+                            <tbody>
+                            {% for rule in rules %}
+                                <tr>
+                                    <td class="fw-semibold">{{ rule.code }}</td>
+                                    <td>{{ rule.weight }}</td>
+                                    <td>{{ rule.text }}</td>
+                                </tr>
+                            {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-5">
+                <div class="card border-0 shadow-lg">
+                    <div class="card-body p-4">
+                        <h4 class="fw-bold">Latest Compliance Result</h4>
+                        {% if latest %}
+                            <p class="mb-1"><strong>System:</strong> {{ latest.assessment.system_name }}</p>
+                            <p class="mb-1"><strong>Risk Tier:</strong> {{ latest.assessment.risk_tier|title }}</p>
+                            <p class="mb-1"><strong>Violation Probability:</strong> {{ latest.assessment.violation_probability|floatformat:1 }}%</p>
+                            <div class="alert alert-primary mt-3">{{ latest.assessment.compliance_status }}</div>
+
+                            <h5 class="mt-4">Triggered Rules</h5>
+                            {% if latest.triggered_rules %}
+                                {% for rule in latest.triggered_rules %}
+                                    <div class="border rounded p-3 mb-2 bg-light">
+                                        <strong>{{ rule.code }}</strong><br>
+                                        {{ rule.text }}
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                <p class="text-muted">No major policy rule was triggered.</p>
+                            {% endif %}
+                        {% else %}
+                            <p class="text-muted">No assessment has been completed yet.</p>
+                            <a href="{% url 'AgenticRiskAssessment' %}" class="btn btn-primary">Run Assessment</a>
+                        {% endif %}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+{% endblock %}
