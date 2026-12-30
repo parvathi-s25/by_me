@@ -84,6 +84,9 @@ DATABASES = {
     }
 }
 
+# Keeps the id columns exactly as the existing migrations created them.
+DEFAULT_AUTO_FIELD = 'django.db.models.AutoField'
+
 
 # Password validation
 # https://docs.djangoproject.com/en/2.2/ref/settings/#auth-password-validators
@@ -130,7 +133,8 @@ MEDIA_URL = '/media/'
 
 # Configure this value for Groq-backed LangGraph explanations.
 # GROG_API_KEY is also accepted in code to match existing project wording.
-GROQ_API_KEY = os.environ.get('GROQ_API_KEY', '')
+# The key itself is resolved at the end of this file.
+GROQ_API_KEY = ''
 GROQ_MODEL = 'llama-3.1-8b-instant'
 
 LOGGING = {
@@ -193,3 +197,11 @@ try:
     from .local_settings import *  # noqa: F401,F403
 except ImportError:
     pass
+
+# Groq key: environment variable, then .env, then local_settings.py, then none (local summary).
+try:
+    from dotenv import dotenv_values
+    _dotenv = dotenv_values(os.path.join(BASE_DIR, '.env'))
+except ImportError:
+    _dotenv = {}
+GROQ_API_KEY = os.environ.get('GROQ_API_KEY') or _dotenv.get('GROQ_API_KEY') or GROQ_API_KEY

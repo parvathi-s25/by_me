@@ -1,5 +1,13 @@
-# Python version: 3.11
-Django
+# Python version: 3.11 (install torch first, CPU build:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu)
+Django>=5.2,<7
 pypdf
 langgraph
 langchain-groq
+pandas
+numpy
+scikit-learn
+shap
+joblib
+python-dotenv
+torch

@@ -55,6 +55,17 @@ class AgenticRiskAssessment(models.Model):
     shap_explanation = models.TextField(blank=True)
     agent_summary = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    # EU AI Act upgrade: optional, empty for assessments made with the 7 original sliders
+    logging_traceability = models.IntegerField(null=True, blank=True)
+    robustness_security = models.IntegerField(null=True, blank=True)
+    documentation_completeness = models.IntegerField(null=True, blank=True)
+    impact_assessment_coverage = models.IntegerField(null=True, blank=True)
+    eu_ai_act_class = models.CharField(max_length=60, blank=True, default='')
+    ml_risk_tier = models.CharField(max_length=30, blank=True, default='')
+    ml_probabilities = models.JSONField(null=True, blank=True)
+    agent_trace = models.JSONField(null=True, blank=True)
+    needs_input = models.JSONField(null=True, blank=True)
+    baseline_formula_tier = models.CharField(max_length=30, blank=True, default='')
 
     def __str__(self):
         return '%s - %s' % (self.system_name, self.risk_tier)
